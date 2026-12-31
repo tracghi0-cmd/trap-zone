@@ -1,11 +1,12 @@
 import { audio } from './audio';
 import { aabbOverlap, clamp, HAZARD_HITBOX_SCALE, shrinkRect } from './physics';
-import type {
-  GiantDropItem,
-  GiantEventState,
-  GiantPhysicsTwist,
-  GiantVariant,
-  WorldState,
+import {
+  GIANT_SCALE,
+  type GiantDropItem,
+  type GiantEventState,
+  type GiantPhysicsTwist,
+  type GiantVariant,
+  type WorldState,
 } from './types';
 
 const INK = '#162231';
@@ -357,14 +358,16 @@ export function updateGiantEvent(
           const offset = (i - (count - 1) / 2) * 190;
           const dx = clamp(g.warnX + offset, 330, 1530);
           const floorY = getFloorYAt(state, dx);
+          const pw = Math.round(80 * GIANT_SCALE);
+          const ph = Math.round(72 * GIANT_SCALE);
           const drop: GiantDropItem = {
             id: `poop_${g.cycleCount}_${i}`,
             kind: 'poop',
-            x: dx - 40,
+            x: dx - pw / 2,
             y: 120 - i * 45,
             targetY: floorY,
-            w: 80,
-            h: 72,
+            w: pw,
+            h: ph,
             vy: 80,
             warnTimer: 0.05 + i * 0.14,
             falling: false,
@@ -457,14 +460,16 @@ export function updateGiantEvent(
         for (let i = 0; i < count; i++) {
           const mx = clamp(startX + i * (count >= 4 ? 220 : 275), 360, 1500);
           const my = getFloorYAt(state, mx);
+          const mw = Math.round(68 * GIANT_SCALE);
+          const mh = Math.round(46 * GIANT_SCALE);
           g.drops.push({
             id: `mine_${g.cycleCount}_${i}`,
             kind: 'mine',
-            x: mx - 34,
+            x: mx - mw / 2,
             y: 440,
             targetY: my,
-            w: 68,
-            h: 46,
+            w: mw,
+            h: mh,
             vy: 0,
             warnTimer: WARN_DURATION + i * 0.12,
             falling: false,
@@ -1030,10 +1035,12 @@ export function renderGiantBackground(
   if (!g) return;
 
   ctx.save();
-  const sx = 1 + g.squish * 0.16;
-  const sy = 1 - g.squish * 0.14;
-  ctx.translate(g.x, g.y);
+  const sx = (1 + g.squish * 0.16) * GIANT_SCALE;
+  const sy = (1 - g.squish * 0.14) * GIANT_SCALE;
+  // Giữ tâm bàn chân (y = +62) chạm sát mặt đất khi thu nhỏ Người Khổng Lồ xuống đúng 50%
+  ctx.translate(g.x, g.y + 62);
   ctx.scale(g.facing * sx, sy);
+  ctx.translate(0, -62);
 
   // Bóng đổ chân trên hậu cảnh
   ctx.fillStyle = 'rgba(22,34,49,0.22)';
@@ -1231,8 +1238,8 @@ function drawGroundWarningRing(
   color: string
 ): void {
   const pulse = 0.85 + Math.sin(progress * Math.PI * 8) * 0.15;
-  const rx = (34 + progress * 44) * pulse;
-  const ry = (11 + progress * 11) * pulse;
+  const rx = (22 + progress * 28) * pulse;
+  const ry = (8 + progress * 8) * pulse;
   ctx.save();
   ctx.fillStyle = color === '#162231' ? `rgba(15, 23, 42, ${0.32 + progress * 0.48})` : `${color}55`;
   ctx.beginPath();
@@ -1368,18 +1375,18 @@ export function renderGiantForeground(
   // Luồng khói xanh lá hoạt hình của Tượng Thần Khổng Lồ Xì Hơi
   if (g.windActive) {
     ctx.save();
-    const startX = g.windDir === -1 ? g.x - 95 : g.x + 95;
+    const startX = g.windDir === -1 ? g.x - 48 : g.x + 48;
     for (let i = 0; i < 16; i++) {
       const frac = ((state.time * 2.2 + i / 16) % 1);
       const px = startX + g.windDir * frac * 1480;
-      const py = 720 + Math.sin(frac * 10 + i) * 74;
-      const r = 28 + frac * 62;
+      const py = 755 + Math.sin(frac * 10 + i) * 44;
+      const r = 16 + frac * 34;
       ctx.fillStyle = `rgba(132, 204, 22, ${(1 - frac) * 0.56})`;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = `rgba(63, 98, 18, ${(1 - frac) * 0.4})`;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
     ctx.restore();
@@ -1408,16 +1415,16 @@ export function renderGiantForeground(
         ctx.strokeRect(pl.x - 6, baseY - 6, pl.w + 12, pl.h + 12);
         ctx.setLineDash([]);
       }
-      // Cánh tay khổng lồ từ trên trời
+      // Cánh tay khổng lồ từ trên trời (tỷ lệ gọn 50% không che tầm nhìn)
       ctx.fillStyle = '#FDBA74';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 6;
-      drawRoundedRect(ctx, cx - 34, handY - 560, 68, 520, 26);
+      ctx.lineWidth = 5;
+      drawRoundedRect(ctx, cx - 20, handY - 360, 40, 330, 18);
       ctx.fill();
       ctx.stroke();
       // Bàn tay nắm lấy bệ cầu
       ctx.fillStyle = '#FED7AA';
-      drawRoundedRect(ctx, cx - 68, handY - 46, 136, 54, 24);
+      drawRoundedRect(ctx, cx - 42, handY - 34, 84, 38, 16);
       ctx.fill();
       ctx.stroke();
       ctx.restore();

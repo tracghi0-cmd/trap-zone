@@ -330,6 +330,7 @@ function drawMovingHazard(ctx: CanvasRenderingContext2D, h: MovingHazard, time: 
 function drawDevBoss(ctx: CanvasRenderingContext2D, b: DevBossState, time: number): void {
   ctx.save();
   ctx.translate(b.x, b.y);
+  ctx.scale(0.5, 0.5);
   const shake = b.hurtTimer > 0 ? Math.sin(time * 60) * 10 : 0;
   ctx.translate(shake, 0);
 

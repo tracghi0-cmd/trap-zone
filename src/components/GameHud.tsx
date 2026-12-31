@@ -79,7 +79,7 @@ export function GameHud({
   const hintLocked = hintState === 'locked';
   const winCombo = hud.winCombo ?? 0;
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-1.5 pb-[max(34px,calc(32px+env(safe-area-inset-bottom)))] sm:p-4 sm:pb-10">
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-1.5 pt-[max(6px,env(safe-area-inset-top))] pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pt-3 sm:pb-3">
       {/* Top Perimeter Clusters — compact so 100% of icons fit inside 360px portrait phones */}
       <div className="flex w-full items-start justify-between gap-1 sm:gap-2">
         <div className="flex flex-col items-start gap-1">

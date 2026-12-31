@@ -39,7 +39,7 @@ import type {
   TrailPoint,
   WorldState,
 } from './types';
-import { WORLD_H, WORLD_W } from './types';
+import { PLAYER_SCALE, WORLD_H, WORLD_W } from './types';
 
 const MAX_TRAIL = 10;
 
@@ -103,8 +103,6 @@ export class TrollPlatformerEngine {
   private pendingStageClear = false;
   private clearRoastText = '';
   private stageClearAutoTimer = 0;
-  private portraitCamX = 0;
-  private portraitCamInit = false;
 
   private input: InputSnapshot = {
     jumpJustPressed: false,
@@ -197,11 +195,16 @@ export class TrollPlatformerEngine {
 
   private createWorld(levelId: number): WorldState {
     const spec = getLevelById(levelId);
+    const basePlayerW = 58;
+    const basePlayerH = 78;
+    const playerW = Math.round(basePlayerW * PLAYER_SCALE);
+    const playerH = Math.round(basePlayerH * PLAYER_SCALE);
+    const spawnFeetY = spec.spawnY + basePlayerH;
     const player: Player = {
       x: spec.spawnX,
-      y: spec.spawnY,
-      w: 58,
-      h: 78,
+      y: spawnFeetY - playerH,
+      w: playerW,
+      h: playerH,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -515,7 +518,6 @@ export class TrollPlatformerEngine {
     this.backHoldUntil = 0;
     this.clearRoastText = '';
     this.stageClearAutoTimer = 0;
-    this.portraitCamInit = false;
     this.keys.clear();
     this.input.jumpJustPressed = false;
     this.input.jumpHeld = false;
@@ -533,7 +535,6 @@ export class TrollPlatformerEngine {
     this.backHoldUntil = 0;
     this.clearRoastText = '';
     this.stageClearAutoTimer = 0;
-    this.portraitCamInit = false;
     this.input.jumpJustPressed = false;
     this.state = this.createWorld(this.getActualLevel(this.levelId));
     this.clearParticles();
@@ -553,7 +554,6 @@ export class TrollPlatformerEngine {
     this.pendingStageClear = false;
     this.clearRoastText = '';
     this.stageClearAutoTimer = 0;
-    this.portraitCamInit = false;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
     this.keys.clear();
@@ -995,7 +995,7 @@ export class TrollPlatformerEngine {
     if (this.phase === 'title') {
       // Gentle playful idling bounce on left starting cliff beside signboard
       s.player.x = 135;
-      s.player.y = 742 - Math.abs(Math.sin(s.time * 4.2)) * 26;
+      s.player.y = 820 - s.player.h - Math.abs(Math.sin(s.time * 4.2)) * 26;
       s.player.walkDist += dt * 120;
       s.player.scaleX = 1 + Math.sin(s.time * 8.4) * 0.05;
       s.player.scaleY = 1 - Math.sin(s.time * 8.4) * 0.05;
@@ -1379,65 +1379,10 @@ export class TrollPlatformerEngine {
     ctx.fillStyle = outerGrad;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Responsive Portrait 4:5 (Zoom đồng đều 1.5x–1.92x, KHÔNG kéo giãn/méo hình/lệch hitbox) & Landscape rộng
-    const aspect = cw / Math.max(1, ch);
-    const isPortraitPlay = aspect < 0.95 && this.phase !== 'title';
-    const isLandscapeWide = aspect > WORLD_W / WORLD_H;
-
-    let scale: number;
-    let ox: number;
-    let oy: number;
-    let viewCenterX = WORLD_W / 2;
-
-    if (isPortraitPlay) {
-      // Khung chơi dọc 4:5 chiếm ~75%–80% vùng giữa, nằm gọn giữa HUD trên và nút bấm dưới
-      const frameH = Math.min(ch * 0.78, cw * 1.25);
-      const frameTop = clamp(ch * 0.08 + (ch * 0.78 - frameH) * 0.45, ch * 0.055, Math.max(0, ch - frameH - ch * 0.095));
-
-      const baseFitW = cw / WORLD_W;
-      const fitH = frameH / WORLD_H;
-      scale = clamp(fitH, baseFitW * 1.5, baseFitW * 1.92);
-
-      const visW = cw / scale;
-      const p = this.state.player;
-      const lookAhead = p.facing === 1 ? visW * 0.16 : -visW * 0.12;
-      const minX = this.state.worldMinX;
-      const maxX = Math.max(minX, this.state.worldMaxX - visW);
-      const targetViewX = clamp(p.x + p.w / 2 + lookAhead - visW / 2, minX, maxX);
-
-      if (!this.portraitCamInit || Math.abs(targetViewX - this.portraitCamX) > 640) {
-        this.portraitCamX = targetViewX;
-        this.portraitCamInit = true;
-      } else {
-        this.portraitCamX += (targetViewX - this.portraitCamX) * 0.16;
-      }
-
-      ox = -(this.portraitCamX - this.state.cameraX) * scale;
-      oy = frameTop + frameH / 2 - 560 * scale;
-      viewCenterX = this.portraitCamX + visW / 2 - this.state.cameraX;
-
-      // Vẽ khung nền mềm nhẹ tách biệt nhẹ vùng HUD trên/dưới với khung 4:5
-      ctx.fillStyle = 'rgba(12, 18, 34, 0.22)';
-      ctx.fillRect(0, 0, cw, frameTop);
-      ctx.fillRect(0, frameTop + frameH, cw, Math.max(0, ch - (frameTop + frameH)));
-
-      ctx.beginPath();
-      ctx.rect(0, frameTop, cw, frameH);
-      ctx.clip();
-
-      // Nền trời tràn đầy khung 4:5 để không hở viền khi camera phóng to
-      ctx.fillStyle = outerGrad;
-      ctx.fillRect(0, frameTop, cw, frameH);
-    } else {
-      scale = isLandscapeWide ? ch / WORLD_H : Math.min(cw / WORLD_W, ch / WORLD_H);
-      ox = (cw - WORLD_W * scale) / 2;
-      oy = (ch - WORLD_H * scale) / 2;
-      if (!isLandscapeWide) {
-        ctx.beginPath();
-        ctx.rect(ox, oy, WORLD_W * scale, WORLD_H * scale);
-        ctx.clip();
-      }
-    }
+    // Strict UNIFORM SCALE (scaleX === scaleY): 100% chiều ngang màn chơi (0..1920) nằm trọn trên màn hình dọc, KHÔNG cắt 2 đầu, KHÔNG kéo dãn trục Y!
+    const scale = Math.min(cw / WORLD_W, ch / WORLD_H);
+    const ox = (cw - WORLD_W * scale) / 2;
+    const oy = (ch - WORLD_H * scale) / 2;
 
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
@@ -1450,21 +1395,9 @@ export class TrollPlatformerEngine {
       this.save.totalDeaths,
       this.phase === 'title',
       this.trail,
-      viewCenterX
+      WORLD_W / 2
     );
 
     ctx.restore();
-
-    // Đường sáng tinh tế viền trên/dưới khung chơi 4:5 trên điện thoại dọc
-    if (isPortraitPlay) {
-      const frameH = Math.min(ch * 0.78, cw * 1.25);
-      const frameTop = clamp(ch * 0.08 + (ch * 0.78 - frameH) * 0.45, ch * 0.055, Math.max(0, ch - frameH - ch * 0.095));
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.fillRect(0, frameTop, cw, 2);
-      ctx.fillRect(0, frameTop + frameH - 2, cw, 2);
-      ctx.restore();
-    }
   }
 }

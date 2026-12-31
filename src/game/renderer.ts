@@ -17,7 +17,7 @@ import type {
   WorldHazardProp,
   WorldState,
 } from './types';
-import { WORLD_H, WORLD_W } from './types';
+import { PLAYER_SCALE, WORLD_H, WORLD_W } from './types';
 
 const INK = '#162231';
 const EXTRUDE_X = 18;
@@ -36,13 +36,8 @@ export function renderGameWorld(
   const pal = state.palette;
   const overlayCx = viewCenterX ?? WORLD_W / 2;
 
-  // Fill background with sky gradient (covers full logical frame even during rotation)
-  const skyGrad = ctx.createLinearGradient(0, -180, 0, WORLD_H + 180);
-  skyGrad.addColorStop(0, pal.skyTop);
-  skyGrad.addColorStop(0.85, pal.skyBottom);
-  skyGrad.addColorStop(1, pal.hillNear);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(-600, -600, WORLD_W + 1200, WORLD_H + 1200);
+  // Screen-space seamless sky gradient already fills the entire Canvas (top to bottom with zero hard cut!).
+  // Here we draw atmospheric sun, rays, extra-tall clouds, and extended distant hills seamlessly.
 
   // Subtle sun & atmospheric rays
   const sunX = 1520 - state.cameraX * 0.04;
@@ -208,9 +203,10 @@ export function renderGameWorld(
     const p = state.player;
     const sizeScale = p.inflateScale * (p.shrunk ? 0.56 : 1);
     const fatStretchX = 1 + p.fatness * 0.42;
+    const visualScale = PLAYER_SCALE * sizeScale;
     const shadowY = findShadowY(p.x + p.w / 2, p.y + p.h, state.platforms, state.gravityDir);
     if (shadowY !== null && state.gravityDir === 1) {
-      drawGroundShadow(ctx, p.x + p.w / 2, shadowY, p.y + p.h, 38 * sizeScale * fatStretchX);
+      drawGroundShadow(ctx, p.x + p.w / 2, shadowY, p.y + p.h, 38 * visualScale * fatStretchX);
     }
 
     if (p.fartBlast) {
@@ -234,7 +230,7 @@ export function renderGameWorld(
         ctx.globalAlpha = t.alpha * 0.42;
         ctx.fillStyle = t.color;
         ctx.beginPath();
-        ctx.ellipse(t.x, t.y - 34 * sizeScale, 26 * sizeScale, 32 * sizeScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(t.x, t.y - 34 * visualScale, 26 * visualScale, 32 * visualScale, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -243,7 +239,7 @@ export function renderGameWorld(
     drawCharacter(ctx, selectedChar, {
       x: p.x + p.w / 2,
       y: p.y + p.h,
-      size: 78 * sizeScale,
+      size: 78 * visualScale,
       facing: p.facing,
       scaleX: p.scaleX * fatStretchX,
       scaleY: p.scaleY,
@@ -258,13 +254,13 @@ export function renderGameWorld(
     ctx.restore();
 
     if (p.chiliRocket) {
-      drawEarSteam(ctx, p.x + p.w / 2, p.y + 24, state.time);
+      drawEarSteam(ctx, p.x + p.w / 2, p.y + 24 * PLAYER_SCALE, state.time);
     }
     if (p.dizzyTimer > 0) {
-      drawDizzyStars(ctx, p.x + p.w / 2, p.y - 12, state.time);
+      drawDizzyStars(ctx, p.x + p.w / 2, p.y - 14, state.time);
     }
     if (p.inBubble) {
-      drawPlayerBubble(ctx, p.x + p.w / 2, p.y + p.h / 2, 54);
+      drawPlayerBubble(ctx, p.x + p.w / 2, p.y + p.h / 2, 54 * PLAYER_SCALE);
     }
     if (p.sleepTimer > 0) {
       ctx.save();
@@ -285,7 +281,7 @@ export function renderGameWorld(
       ctx.globalAlpha = 0.55;
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.ellipse(p.x + p.w / 2, p.y + p.h + 10, 18, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + p.w / 2, p.y + p.h + 10, 18 * PLAYER_SCALE, 5 * PLAYER_SCALE, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -355,7 +351,7 @@ export function renderGameWorld(
   if (state.lagFrozen) {
     ctx.save();
     ctx.fillStyle = 'rgba(22, 34, 49, 0.35)';
-    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
+    ctx.fillRect(-1200, -2600, WORLD_W + 2400, WORLD_H + 5200);
     ctx.translate(overlayCx, WORLD_H / 2 - 40);
     ctx.fillStyle = '#FFFDF7';
     ctx.strokeStyle = INK;
@@ -395,7 +391,7 @@ export function renderGameWorld(
   if (state.blackoutActive) {
     ctx.save();
     ctx.fillStyle = 'rgba(5, 8, 16, 0.96)';
-    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
+    ctx.fillRect(-1200, -2600, WORLD_W + 2400, WORLD_H + 5200);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FACC15';
@@ -411,7 +407,7 @@ export function renderGameWorld(
   if (state.lowBatteryActive) {
     ctx.save();
     ctx.fillStyle = 'rgba(3, 4, 8, 0.98)';
-    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
+    ctx.fillRect(-1200, -2600, WORLD_W + 2400, WORLD_H + 5200);
     // Blinking red battery outline
     const blink = Math.sin(state.time * 12) > -0.2;
     const bx = overlayCx - 110;
@@ -443,6 +439,12 @@ function drawClouds(ctx: CanvasRenderingContext2D, camX: number, time: number): 
     { x: 1120, y: 130, s: 1.3 },
     { x: 1620, y: 260, s: 0.95 },
     { x: 2040, y: 175, s: 1.15 },
+    // Mây tầng cao giúp mở rộng bầu trời mượt mà trên điện thoại dọc
+    { x: 340, y: -260, s: 1.35 },
+    { x: 1080, y: -460, s: 1.2 },
+    { x: 1680, y: -220, s: 1.05 },
+    { x: 520, y: -760, s: 1.25 },
+    { x: 1420, y: -880, s: 1.15 },
   ];
   ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
   clouds.forEach((c, idx) => {
@@ -471,7 +473,7 @@ function drawHillLayer(
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(-400, WORLD_H + 600);
+  ctx.moveTo(-400, WORLD_H + 2400);
   for (let x = -400; x <= WORLD_W + 440; x += 40) {
     const wx = x + scrollX;
     const h =
@@ -479,7 +481,7 @@ function drawHillLayer(
       Math.cos((wx / (period * 0.52)) * Math.PI * 2) * amp * 0.25;
     ctx.lineTo(x, baseY - h);
   }
-  ctx.lineTo(WORLD_W + 440, WORLD_H + 600);
+  ctx.lineTo(WORLD_W + 440, WORLD_H + 2400);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
