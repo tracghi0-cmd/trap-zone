@@ -1,0 +1,580 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ClipboardList,
+  Home,
+  Lightbulb,
+  Lock,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Skull,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { getHintButtonState, LOCKED_HINT_TAUNT } from '../game/difficulty';
+import { getLevelHint } from '../game/hints';
+import type { GameHudSnapshot } from '../game/types';
+import { UiTrollOverlay } from './UiTrollOverlay';
+
+interface Props {
+  hud: GameHudSnapshot;
+  onJump: () => void;
+  onDodgeJumpBtn: () => void;
+  onLeftHold: (held: boolean) => void;
+  onRightHold: (held: boolean) => void;
+  onTurnAround: () => void;
+  onRestart: () => void;
+  onNext: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onGoTitle: () => void;
+  onToggleMute: () => void;
+  onFakeSkipClick: () => void;
+  onToggleAutoRun: () => void;
+  onUiTrollAction: (action: string, value?: string | number) => void;
+  hintOpen: boolean;
+  lockedTauntOpen: boolean;
+  onToggleHint: () => void;
+  onCloseHint: () => void;
+  onCloseLockedTaunt: () => void;
+  onOpenProgress: () => void;
+  onOpenLeaderboard: () => void;
+  onOpenReset: () => void;
+}
+
+export function GameHud({
+  hud,
+  onJump,
+  onDodgeJumpBtn,
+  onLeftHold,
+  onRightHold,
+  onTurnAround,
+  onRestart,
+  onNext,
+  onPause,
+  onResume,
+  onGoTitle,
+  onToggleMute,
+  onFakeSkipClick,
+  onToggleAutoRun,
+  onUiTrollAction,
+  hintOpen,
+  lockedTauntOpen,
+  onToggleHint,
+  onCloseHint,
+  onCloseLockedTaunt,
+  onOpenProgress,
+  onOpenLeaderboard,
+  onOpenReset,
+}: Props) {
+  const hintState = getHintButtonState(hud.difficulty, hud.stageDeaths);
+  const hintLocked = hintState === 'locked';
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-5">
+      {/* Top Perimeter Clusters — STRICTLY stage number only, zero trap hints! */}
+      <div className="flex w-full items-start justify-between gap-2">
+        <div className="flex items-start gap-2.5">
+          <div className="rounded-2xl border-[3px] border-[#162231] bg-[#fffdf7] px-4 py-2 shadow-[0_4px_0_#162231]">
+            <div className="font-display text-xl font-extrabold leading-none tabular-nums text-[#162231] sm:text-2xl">
+              MÀN {hud.levelId} / {hud.totalLevels}
+            </div>
+          </div>
+
+          {!hud.fallingHudDetached && (
+            <div
+              className="flex items-center gap-2 rounded-2xl border-[3px] border-[#162231] bg-[#fffdf7] px-3.5 py-1.5 shadow-[0_4px_0_#162231]"
+              aria-label={`Số lần chết: ${hud.deaths}`}
+            >
+              <Skull className="h-5 w-5 text-[#FF4D5A]" />
+              <div className="font-display text-2xl font-extrabold leading-none tabular-nums text-[#162231]">
+                {hud.deaths}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Compact Utility Icon Buttons */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleAutoRun();
+            }}
+            aria-label={hud.autoRun ? 'Chuyển sang tự điều khiển' : 'Bật tự chạy'}
+            className={`toy-btn hidden h-11 items-center rounded-xl px-3 text-xs font-extrabold lg:flex ${
+              hud.autoRun ? 'bg-[#4ADE80] text-[#162231]' : 'bg-[#fffdf7] text-[#162231]'
+            }`}
+          >
+            {hud.autoRun ? 'Tự chạy' : 'Tự lái'}
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="hud-progress-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenProgress();
+            }}
+            aria-label="Mở bản đồ tiến trình 200 màn"
+            title="Tiến trình 200 màn"
+            className="toy-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fffdf7] text-[#0369A1] sm:h-11 sm:w-11"
+          >
+            <ClipboardList className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="hud-leaderboard-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenLeaderboard();
+            }}
+            aria-label="Mở bảng xếp hạng Top Cao Thủ"
+            title="Top Cao Thủ"
+            className="toy-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFE169] text-[#B45309] sm:h-11 sm:w-11"
+          >
+            <Trophy className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="hud-reset-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenReset();
+            }}
+            aria-label="Reset và đảo ngẫu nhiên 200 màn"
+            title="Reset & Đảo map"
+            className="toy-btn hidden h-10 w-10 items-center justify-center rounded-xl bg-[#fffdf7] text-[#FF4D5A] sm:flex sm:h-11 sm:w-11"
+          >
+            <RefreshCw className="h-4 w-4 stroke-[2.6]" />
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onRestart();
+            }}
+            aria-label="Chơi lại màn này"
+            title="Chơi lại"
+            className="toy-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231] sm:h-11 sm:w-11"
+          >
+            <RotateCcw className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleHint();
+            }}
+            aria-label={hintLocked ? 'Gợi ý đang khóa' : 'Mở gợi ý màn khó'}
+            data-testid="hint-btn"
+            data-hint-state={hintState}
+            className={`toy-btn relative flex h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition-colors ${
+              hintLocked
+                ? 'bg-[#cbd5e1] text-[#475569] opacity-80'
+                : hintState === 'urgent'
+                  ? 'animate-hint-urgent bg-[#FACC15] text-[#162231]'
+                  : 'animate-hint-glow bg-[#FFE169] text-[#162231]'
+            }`}
+          >
+            <Lightbulb
+              className={`h-4 w-4 ${
+                hintLocked ? 'text-[#64748b]' : 'fill-[#F59E0B] text-[#162231]'
+              }`}
+            />
+            <span>Gợi ý</span>
+            {hintLocked && (
+              <span
+                aria-hidden="true"
+                className="flex h-4 w-4 items-center justify-center rounded-full bg-[#334155] text-white"
+              >
+                <Lock className="h-2.5 w-2.5" />
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleMute();
+            }}
+            aria-label={hud.muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            className="toy-btn flex h-11 w-11 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+          >
+            {hud.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onPause();
+            }}
+            aria-label="Tạm dừng"
+            className="toy-btn flex h-11 w-11 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+          >
+            <Pause className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Fake "SKIP LEVEL" Trap Button (Stages 9 & 50) */}
+      {hud.phase === 'playing' && hud.fakeSkipVisible && (
+        <div className="pointer-events-auto absolute right-5 top-24 sm:right-8 sm:top-28">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onFakeSkipClick();
+            }}
+            className="toy-btn flex items-center gap-2 rounded-2xl bg-[#FFE169] px-4 py-2.5 text-sm font-extrabold text-[#162231]"
+          >
+            <Sparkles className="h-4 w-4 text-[#FF4D5A]" />
+            <span>BỎ QUA MÀN NÀY</span>
+          </button>
+        </div>
+      )}
+
+      {/* Stage 20 Trap: Runaway "NHẢY" Button that dodges fingers for 4s! */}
+      {hud.phase === 'playing' && hud.runawayJumpActive && (
+        <button
+          type="button"
+          onPointerEnter={() => {
+            if (!hud.runawayJumpTired) onDodgeJumpBtn();
+          }}
+          onPointerDown={(e) => {
+            if (!hud.runawayJumpTired) {
+              e.preventDefault();
+              onDodgeJumpBtn();
+            } else {
+              onJump();
+            }
+          }}
+          style={{
+            left: `${hud.runawayJumpX}%`,
+            top: `${hud.runawayJumpY}%`,
+            transform: 'translate(-50%, -50%)',
+          }}
+          className="toy-btn pointer-events-auto fixed z-20 flex items-center gap-2 rounded-2xl bg-[#FF4D5A] px-7 py-3.5 font-display text-2xl font-extrabold text-white transition-[left,top] duration-150"
+        >
+          <ArrowUp className="h-6 w-6 stroke-[3]" />
+          <span>{hud.runawayJumpTired ? 'NHẢY (Mệt rồi!)' : 'NHẢY'}</span>
+        </button>
+      )}
+
+      {/* Stage 10 Firework Dodge Countdown */}
+      {hud.phase === 'playing' && hud.fireworkDodgeSec > 0 && (
+        <div className="mx-auto mt-14 rounded-2xl border-[3px] border-[#162231] bg-[#FF4D5A] px-5 py-2 font-display text-2xl font-extrabold text-white shadow-[0_5px_0_#162231]">
+          NÉ PHÁO HOA: {hud.fireworkDodgeSec.toFixed(1)}s
+        </div>
+      )}
+
+      {/* Interactive UI-Breaking Troll Overlays (Levels 66-100) */}
+      {hud.phase === 'playing' && hud.uiTroll && (
+        <UiTrollOverlay troll={hud.uiTroll} onAction={onUiTrollAction} />
+      )}
+
+      {/* Bottom Controls */}
+      <div className="flex w-full items-end justify-between gap-3">
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onPointerDown={() => onLeftHold(true)}
+            onPointerUp={() => onLeftHold(false)}
+            onPointerLeave={() => onLeftHold(false)}
+            onPointerCancel={() => onLeftHold(false)}
+            aria-label="Đi sang trái"
+            className="toy-btn flex h-12 w-12 items-center justify-center rounded-xl bg-[#fffdf7]/95 text-[#162231] sm:h-11 sm:w-11"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={() => onRightHold(true)}
+            onPointerUp={() => onRightHold(false)}
+            onPointerLeave={() => onRightHold(false)}
+            onPointerCancel={() => onRightHold(false)}
+            aria-label="Đi sang phải"
+            className="toy-btn flex h-12 w-12 items-center justify-center rounded-xl bg-[#fffdf7]/95 text-[#162231] sm:h-11 sm:w-11"
+          >
+            <ArrowRight className="h-5 w-5" />
+          </button>
+
+          {hud.showBackHint && hud.phase === 'playing' && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onTurnAround();
+              }}
+              className="toy-btn flex h-12 items-center gap-1.5 rounded-xl bg-[#FFE169] px-3.5 text-xs font-extrabold text-[#162231]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>QUAY LẠI</span>
+            </button>
+          )}
+        </div>
+
+        <div className="pointer-events-auto sm:hidden">
+          <button
+            type="button"
+            onPointerDown={onJump}
+            aria-label="Nhảy"
+            className="toy-btn flex h-14 items-center gap-1.5 rounded-2xl bg-[#FF4D5A] px-6 font-display text-xl font-extrabold text-white"
+          >
+            <ArrowUp className="h-5 w-5 stroke-[3]" />
+            <span>NHẢY</span>
+          </button>
+        </div>
+      </div>
+
+      {/* DEATH / ROAST OVERLAY */}
+      {hud.phase === 'dead' && (
+        <div className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[min(92vw,460px)]">
+          <div className="toy-panel flex flex-col items-center gap-4 rounded-3xl p-6 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-[3px] border-[#162231] bg-[#FF4D5A] text-white shadow-[0_4px_0_#162231]">
+              <Skull className="h-8 w-8" />
+            </div>
+
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#FF4D5A]">
+                Màn {hud.levelId} · Lần chết #{hud.deaths}
+              </div>
+              <h2 className="mt-1 font-display text-3xl font-extrabold leading-tight text-[#162231]">
+                “{hud.tauntText}”
+              </h2>
+            </div>
+
+            <div className="flex w-full items-center justify-center gap-3">
+              <button
+                type="button"
+                data-start="true"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onRestart();
+                }}
+                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#4ADE80] px-6 py-3 font-display text-xl font-extrabold text-[#162231]"
+              >
+                <RotateCcw className="h-5 w-5 stroke-[2.8]" />
+                <span>CHƠI LẠI NGAY</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onGoTitle();
+                }}
+                aria-label="Về màn hình chính"
+                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+              >
+                <Home className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="text-[11px] font-bold text-[#64748b]">
+              Nhấn Space / Enter / R để hồi sinh tức thì
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STAGE CLEAR MODAL */}
+      {hud.phase === 'stageclear' && (
+        <div className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[min(92vw,440px)]">
+          <div className="toy-panel flex flex-col items-center gap-4 rounded-3xl p-6 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-[3px] border-[#162231] bg-[#FFE169] text-[#162231] shadow-[0_4px_0_#162231]">
+              <Sparkles className="h-8 w-8" />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#15803d]">
+                Qua màn {hud.levelId} / {hud.totalLevels}
+              </div>
+              <h2 className="mt-1 font-display text-3xl font-extrabold text-[#162231]">
+                Khá đấy! Nhưng chưa xong đâu!
+              </h2>
+            </div>
+
+            <div className="grid w-full grid-cols-2 gap-3 text-center">
+              <div className="rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+                <div className="text-[11px] font-bold text-[#64748b]">Chết màn này</div>
+                <div className="font-display text-2xl font-extrabold tabular-nums text-[#FF4D5A]">
+                  {hud.stageDeaths}
+                </div>
+              </div>
+              <div className="rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+                <div className="text-[11px] font-bold text-[#64748b]">Thời gian</div>
+                <div className="font-display text-2xl font-extrabold tabular-nums text-[#162231]">
+                  {hud.elapsedSec}s
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-start="true"
+              onClick={onNext}
+              className="toy-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FF4D5A] px-6 py-3 font-display text-xl font-extrabold text-white"
+            >
+              <Play className="h-5 w-5 fill-current" />
+              <span>MÀN TIẾP THEO</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* VICTORY MODAL */}
+      {hud.phase === 'victory' && (
+        <div className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[min(92vw,460px)]">
+          <div className="toy-panel flex flex-col items-center gap-4 rounded-3xl p-6 text-center">
+            <h2 className="font-display text-4xl font-extrabold text-[#162231]">
+              HUYỀN THOẠI PHÁ ĐẢO!
+            </h2>
+            <p className="text-sm font-semibold text-[#334155]">
+              Bạn đã vượt qua trọn bộ 200 màn troll với{' '}
+              <strong className="tabular-nums text-[#FF4D5A]">{hud.deaths}</strong> lần bay màu!
+            </p>
+            <div className="flex w-full gap-3">
+              <button
+                type="button"
+                data-start="true"
+                onClick={onNext}
+                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#FFE169] px-6 py-3 font-display text-xl font-extrabold text-[#162231]"
+              >
+                <RotateCcw className="h-5 w-5" />
+                <span>CHƠI LẠI TỪ ĐẦU</span>
+              </button>
+              <button
+                type="button"
+                onClick={onGoTitle}
+                aria-label="Về màn hình chính"
+                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+              >
+                <Home className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PAUSE MODAL (No stage preview grid — strictly spoiler-free!) */}
+      {hud.phase === 'paused' && (
+        <div className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[min(92vw,380px)]">
+          <div className="toy-panel flex flex-col gap-4 rounded-3xl p-6 text-center">
+            <h2 className="font-display text-3xl font-extrabold text-[#162231]">Tạm dừng</h2>
+            <div className="text-sm font-bold tabular-nums text-[#64748b]">
+              Màn {hud.levelId} / {hud.totalLevels} · Chết {hud.deaths} lần
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onResume}
+                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#4ADE80] py-3 font-display text-xl font-extrabold text-[#162231]"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                <span>TIẾP TỤC</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRestart}
+                aria-label="Chơi lại màn này"
+                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#FFE169] text-[#162231]"
+              >
+                <RotateCcw className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={onGoTitle}
+                aria-label="Về màn hình chính"
+                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+              >
+                <Home className="h-5 w-5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenReset}
+              className="toy-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FF4D5A] py-2.5 font-display text-base font-extrabold text-white"
+            >
+              <RefreshCw className="h-4 w-4 stroke-[2.6]" />
+              <span>RESET &amp; ĐẢO MAP</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* LOCKED HINT TAUNT — shown when player taps 💡 on easy/medium/hard levels */}
+      {lockedTauntOpen && hintLocked && (
+        <div
+          role="status"
+          data-testid="hint-locked-taunt"
+          onClick={onCloseLockedTaunt}
+          className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-24 z-40 w-[min(90vw,360px)] cursor-pointer rounded-2xl border-[3px] border-[#162231] bg-[#FF4D5A] px-5 py-3 text-center font-display text-lg font-extrabold text-white shadow-[0_6px_0_#162231]"
+        >
+          {LOCKED_HINT_TAUNT}
+        </div>
+      )}
+
+      {/* SECRET HINT MODAL — Unlocked ONLY on 'extreme' stages; closed by default */}
+      {hintOpen && !hintLocked && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#0f172a]/35 p-4"
+          onClick={onCloseHint}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Gợi ý màn ${hud.levelId}`}
+            data-testid="hint-modal"
+            className="toy-panel relative flex w-[min(92vw,420px)] flex-col gap-4 rounded-3xl bg-[#FFFDF7] p-6 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={onCloseHint}
+              aria-label="Đóng gợi ý"
+              className="toy-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#162231] bg-[#FFE169] shadow-[0_3px_0_#162231]">
+              <Lightbulb className="h-6 w-6 fill-[#F59E0B] text-[#162231]" />
+            </div>
+            <div className="font-display text-2xl font-extrabold text-[#162231]">
+              Mẹo tư duy · Màn {hud.levelId}
+            </div>
+            <p className="rounded-2xl border-2 border-[#162231]/15 bg-[#FEF3C7] px-4 py-3 text-base font-bold leading-relaxed text-[#162231]">
+              {getLevelHint(hud.actualLevelId ?? hud.levelId)}
+            </p>
+            <button
+              type="button"
+              onClick={onCloseHint}
+              className="toy-btn w-full rounded-2xl bg-[#4ADE80] py-3 font-display text-xl font-extrabold text-[#162231]"
+            >
+              HIỂU RỒI, ĐỂ TUI THỬ!
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

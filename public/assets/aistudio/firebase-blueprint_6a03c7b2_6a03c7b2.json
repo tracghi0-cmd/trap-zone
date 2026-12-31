@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII high score record for a player on the NHẢY ĐI CƯNG global leaderboard.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this leaderboard entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Player display nickname (max 10 characters).",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "bestLevel": {
+          "type": "integer",
+          "description": "Highest stage cleared by the player (0 to 200)."
+        },
+        "totalDeaths": {
+          "type": "integer",
+          "description": "Total deaths recorded for the player's leaderboard best run (0 to 999999)."
+        },
+        "selectedChar": {
+          "type": "string",
+          "description": "Character avatar ID displayed on the leaderboard.",
+          "enum": ["blob", "duck", "potato", "uncle", "poop", "chicken"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the player first joined the leaderboard."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest score update."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "nickname",
+        "bestLevel",
+        "totalDeaths",
+        "selectedChar",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Global Top Cao Thủ leaderboard storing one compact non-PII document per authenticated player UID."
+    }
+  }
+}

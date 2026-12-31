@@ -1,0 +1,365 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+    --font-body: "Be Vietnam Pro", system-ui, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #172334;
+    font-family: var(--font-body);
+    color: #162231;
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.text-stroke-ink {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #162231;
+}
+
+.text-stroke-ink-sm {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px #162231;
+}
+
+.toy-panel {
+  background: #fffdf7;
+  border: 3px solid #162231;
+  box-shadow: 0 7px 0 #162231, 0 18px 40px rgba(15, 25, 40, 0.28);
+}
+
+.toy-btn {
+  border: 3px solid #162231;
+  box-shadow: 0 5px 0 #162231;
+  transition: transform 0.08s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.08s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.12s ease;
+}
+
+.toy-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #162231;
+}
+
+.toy-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #162231;
+}
+
+.toy-btn:focus-visible {
+  outline: 3px solid #ffc93c;
+  outline-offset: 2px;
+}
+
+@keyframes tauntPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.72) rotate(-4deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -52%) scale(1.06) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+}
+
+.animate-taunt-pop {
+  animation: tauntPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 2.6s ease-in-out infinite;
+}
+
+@keyframes hintGlow {
+  0%, 100% {
+    box-shadow: 0 5px 0 #162231, 0 0 8px rgba(250, 204, 21, 0.45);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 5px 0 #162231, 0 0 18px rgba(250, 204, 21, 0.85);
+    filter: brightness(1.06);
+  }
+}
+
+@keyframes hintUrgent {
+  0%, 100% {
+    box-shadow: 0 5px 0 #162231, 0 0 12px rgba(250, 204, 21, 0.65);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 5px 0 #162231, 0 0 24px rgba(245, 158, 11, 0.95);
+    transform: scale(1.05);
+  }
+}
+
+.animate-hint-glow {
+  animation: hintGlow 1.9s ease-in-out infinite;
+}
+
+.animate-hint-urgent {
+  animation: hintUrgent 1.1s ease-in-out infinite;
+}
+
+@keyframes currentStagePulse {
+  0%, 100% {
+    background-color: #ffe169;
+    box-shadow: 0 3px 0 #162231, 0 0 0 0 rgba(250, 204, 21, 0.7);
+  }
+  50% {
+    background-color: #fde047;
+    box-shadow: 0 3px 0 #162231, 0 0 14px 3px rgba(245, 158, 11, 0.85);
+  }
+}
+
+.animate-current-stage {
+  animation: currentStagePulse 1.1s ease-in-out infinite;
+}
+
+@property --rgb-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes rgbLedSpin {
+  to {
+    --rgb-angle: 360deg;
+  }
+}
+
+.rgb-led-border {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 3.5px;
+  background: conic-gradient(
+    from var(--rgb-angle),
+    #ff2a5f,
+    #ff9900,
+    #ffe600,
+    #39ff14,
+    #00f0ff,
+    #3b82f6,
+    #c026d3,
+    #ff2a5f
+  );
+  animation: rgbLedSpin 2.8s linear infinite;
+  box-shadow: 0 6px 0 #162231, 0 0 18px rgba(0, 240, 255, 0.32), 0 0 18px rgba(255, 42, 95, 0.25);
+}
+
+.rgb-led-border-gold {
+  box-shadow: 0 7px 0 #162231, 0 0 24px rgba(250, 204, 21, 0.58), 0 0 14px rgba(255, 42, 95, 0.35);
+}
+
+.rgb-led-border-silver {
+  box-shadow: 0 6px 0 #162231, 0 0 20px rgba(148, 163, 184, 0.55), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.rgb-led-border-bronze {
+  box-shadow: 0 6px 0 #162231, 0 0 20px rgba(217, 119, 6, 0.52), 0 0 12px rgba(251, 146, 60, 0.35);
+}
+
+@keyframes sparkleShimmer {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.rank-header-shimmer {
+  background-size: 200% 200%;
+  animation: sparkleShimmer 3.8s ease infinite;
+}
+
+.rgb-led-btn {
+  position: relative;
+  border: 2.5px solid transparent;
+  background-clip: padding-box, border-box;
+  background-origin: padding-box, border-box;
+  background-image:
+    linear-gradient(var(--btn-bg, #fffdf7), var(--btn-bg, #fffdf7)),
+    conic-gradient(
+      from var(--rgb-angle),
+      #ff2a5f,
+      #ff9900,
+      #ffe600,
+      #39ff14,
+      #00f0ff,
+      #6366f1,
+      #d946ef,
+      #ff2a5f
+    );
+  animation: rgbLedSpin 3.2s linear infinite;
+  box-shadow: 0 3px 0 #162231, 0 0 10px rgba(0, 240, 255, 0.28), 0 0 8px rgba(217, 70, 239, 0.2);
+}
+
+.rgb-led-card {
+  position: relative;
+  border: 3px solid transparent;
+  background-clip: padding-box, border-box;
+  background-origin: padding-box, border-box;
+  background-image:
+    linear-gradient(var(--card-bg, #fffdf7), var(--card-bg, #fffdf7)),
+    conic-gradient(
+      from var(--rgb-angle),
+      #ff2a5f,
+      #ff9900,
+      #ffe600,
+      #39ff14,
+      #00f0ff,
+      #6366f1,
+      #d946ef,
+      #ff2a5f
+    );
+  animation: rgbLedSpin 3.6s linear infinite;
+  box-shadow: 0 6px 0 #162231, 0 0 18px rgba(168, 85, 247, 0.3), 0 0 12px rgba(250, 204, 21, 0.22);
+}
+
+.trapzone-glow {
+  filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.65)) drop-shadow(0 0 10px rgba(250, 204, 21, 0.6));
+}
+
+.led-marquee-shell {
+  border: 2px solid transparent;
+  background-clip: padding-box, border-box;
+  background-origin: padding-box, border-box;
+  background-image:
+    linear-gradient(rgba(10, 10, 20, 0.85), rgba(10, 10, 20, 0.85)),
+    conic-gradient(
+      from var(--rgb-angle),
+      #ff1744,
+      #ff5252,
+      #ff7b00,
+      #ffb300,
+      #ffe600,
+      #aeea00,
+      #00e676,
+      #00e5ff,
+      #00b0ff,
+      #2979ff,
+      #651fff,
+      #d500f9,
+      #ff1744
+    );
+  animation: rgbLedSpin 3s linear infinite;
+  box-shadow:
+    0 0 12px rgba(0, 229, 255, 0.3),
+    0 0 10px rgba(213, 0, 249, 0.25),
+    inset 0 0 6px rgba(10, 10, 20, 0.65);
+}
+
+.led-matrix-grid {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.055) 0px,
+      rgba(255, 255, 255, 0.055) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+@keyframes ledRainbowShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.led-rainbow-text {
+  background: linear-gradient(
+    90deg,
+    #ff3b5c 0%,
+    #ff9500 16%,
+    #ffe600 32%,
+    #39ff14 48%,
+    #00f0ff 64%,
+    #4d8dff 80%,
+    #d946ef 92%,
+    #ff3b5c 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ledRainbowShift 2.4s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.38)) drop-shadow(0 0 8px rgba(0, 240, 255, 0.35));
+}
+
+@keyframes ledScrollLeftToRight {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+.led-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  animation: ledScrollLeftToRight 7.8s linear 1 forwards;
+}
+
+@media (min-width: 768px) {
+  .led-marquee-track {
+    animation-duration: 10.5s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-taunt-pop,
+  .animate-hint-glow,
+  .animate-hint-urgent,
+  .animate-current-stage,
+  .rgb-led-border,
+  .rgb-led-btn,
+  .rgb-led-card,
+  .rank-header-shimmer,
+  .led-marquee-shell,
+  .led-rainbow-text,
+  .led-marquee-track {
+    animation: none !important;
+  }
+  .led-marquee-track {
+    transform: none !important;
+    width: 100%;
+    justify-content: center;
+  }
+}

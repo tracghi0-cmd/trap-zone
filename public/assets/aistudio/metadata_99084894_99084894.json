@@ -1,0 +1,6 @@
+{
+  "name": "NHẢY ĐI CƯNG",
+  "description": "Game nhảy vượt chướng ngại vật 2.5D troll cực lầy với 6 nhân vật tấu hài và 15 màn bẫy không đỡ nổi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

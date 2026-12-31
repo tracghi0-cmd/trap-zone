@@ -1,0 +1,6 @@
+{
+  "name": "TRAP ZONE",
+  "description": "Game platformer troll 2.5D cực lầy — Đừng tin cái gì, chỉ cần đến cửa là thắng... nếu đến được!",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
