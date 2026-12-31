@@ -76,16 +76,16 @@ export function SplashLoadingScreen({ onComplete }: Props) {
         className="absolute inset-0 h-full w-full object-cover object-center"
       />
 
-      {/* Deep purple atmospheric bottom gradient so progress UI stays crisp over the poster */}
+      {/* Deep purple bottom mask hiding the poster's baked-in static bar/text while keeping logo & chickens crisp */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#120424]/95 via-[#19082e]/20 to-transparent"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#120826_26%,rgba(18,8,38,0.85)_34%,transparent_48%)]"
       />
 
-      {/* Bottom progress bar & spoiler-free copy only (center dialog box removed) */}
-      <div className="relative z-10 mb-5 flex w-full max-w-xl flex-col items-center gap-3 px-4 pb-6 sm:mb-8 sm:pb-8">
-        <div className="text-center font-display text-lg font-extrabold tracking-wide text-[#FFE169] text-stroke-ink-sm sm:text-2xl">
-          ĐỪNG TIN CÁI GÌ... KỂ CẢ CÁI NÀY! 😈
+      {/* Dynamic progress bar & crisp spoiler-free copy anchored cleanly over the solid #120826 band */}
+      <div className="relative z-10 mb-1 flex w-full max-w-xl flex-col items-center gap-2.5 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:mb-3 sm:gap-3 sm:pb-6">
+        <div className="text-center font-display text-base font-extrabold tracking-wide text-[#FFE169] text-stroke-ink-sm sm:text-2xl">
+          ĐỪNG TIN CÁI GÌ... KỂ CẢ CÁI GAME NÀY! 😈
         </div>
 
         {/* Glowing Gold-Orange 3D Progress Bar */}
