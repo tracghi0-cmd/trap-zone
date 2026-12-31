@@ -1,5 +1,6 @@
 import { audio } from './audio';
 import { aabbOverlap } from './physics';
+import { initTrafficLightTroll, updateTrafficLightTroll } from './traps51to100';
 import type { TrapModule, WorldState } from './types';
 
 function ensureMeta(s: WorldState) {
@@ -852,27 +853,16 @@ export function buildTraps101To150(): TrapModule[] {
     },
   });
 
-  // 147: Sân trống bỗng bật Đèn Đỏ tuýt còi!
+  // 147 (Hiển thị Màn 42): Đèn Giao Thông Troll — đứng im khi đỏ an toàn 100%, nháy đỏ 1s sát cửa!
   add({
     id: 'sneaky_traffic_red',
-    name: 'Đèn Đỏ Bất Ngờ',
+    name: 'Đèn Giao Thông Troll',
     category: 'meta',
-    onUpdate(s, dt) {
-      const m = ensureMeta(s);
-      if (!m.flagA && s.player.x > 760) {
-        m.flagA = true;
-        m.trafficLight = { color: 'red', timer: 1.4, grace: 0.45 };
-        m.uiTroll = { kind: 'traffic_badge', light: 'red' };
-        audio.playSiren();
-      }
-      if (m.trafficLight && m.trafficLight.color === 'red') {
-        m.trafficLight.grace = Math.max(0, m.trafficLight.grace - dt);
-        m.trafficLight.timer -= dt;
-        if (m.trafficLight.timer <= 0) {
-          m.trafficLight.color = 'green';
-          if (m.uiTroll) m.uiTroll.light = 'green';
-        }
-      }
+    onInit(s) {
+      initTrafficLightTroll(s);
+    },
+    onUpdate(s, dt, input) {
+      updateTrafficLightTroll(s, dt, input);
     },
   });
 

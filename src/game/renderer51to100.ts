@@ -8,6 +8,20 @@ export function renderExtendedWorldVisuals(ctx: CanvasRenderingContext2D, state:
   const m = state.meta;
   if (!m) return;
 
+  // Màn 42 & Màn 161: Cột Đèn Giao Thông Troll 2.5D + tia sét phạt
+  if (m.trafficLight) {
+    drawTrafficLightPole25D(ctx, m.trafficLight, state.time);
+    if ((m.trafficLight.lightningTimer ?? 0) > 0) {
+      drawTrafficLightningBolt(
+        ctx,
+        m.trafficLight.lightningX ?? state.player.x + state.player.w / 2,
+        m.trafficLight.lightningY ?? state.player.y + state.player.h,
+        m.trafficLight.lightningTimer ?? 0,
+        state.time
+      );
+    }
+  }
+
   // Stage 62: Anti-jump purple force field
   if (m.antiJumpZone) {
     const z = m.antiJumpZone;
@@ -371,5 +385,178 @@ function drawDevBoss(ctx: CanvasRenderingContext2D, b: DevBossState, time: numbe
   ctx.strokeText('ÔNG DEV TROLL', 0, -142);
   ctx.fillStyle = '#FFE169';
   ctx.fillText('ÔNG DEV TROLL', 0, -142);
+  ctx.restore();
+}
+
+function drawTrafficLightPole25D(
+  ctx: CanvasRenderingContext2D,
+  tl: NonNullable<NonNullable<WorldState['meta']>['trafficLight']>,
+  time: number
+): void {
+  const poleX = 960;
+  const housingY = 185;
+  const housingW = 104;
+  const housingH = 246;
+  const isRed = tl.color === 'red';
+  const isYellow = tl.color === 'yellow';
+  const isGreen = tl.color === 'green';
+  const pulse = 0.85 + Math.sin(time * (isRed ? 12 : isYellow ? 18 : 5)) * 0.15;
+
+  ctx.save();
+
+  // Tall 2.5D steel pole descending behind floating platforms down to floor
+  const poleGrad = ctx.createLinearGradient(poleX - 14, 0, poleX + 14, 0);
+  poleGrad.addColorStop(0, '#334155');
+  poleGrad.addColorStop(0.45, '#64748B');
+  poleGrad.addColorStop(1, '#1E293B');
+  ctx.fillStyle = poleGrad;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.fillRect(poleX - 13, housingY + housingH - 6, 26, 826 - (housingY + housingH - 6));
+  ctx.strokeRect(poleX - 13, housingY + housingH - 6, 26, 826 - (housingY + housingH - 6));
+
+  // Crossbar flange & mounting base
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.roundRect(poleX - 28, housingY + housingH - 10, 56, 22, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // 2.5D extruded side depth of the lamp box
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.roundRect(poleX - housingW / 2 + 12, housingY + 8, housingW, housingH, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Main front housing
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.roundRect(poleX - housingW / 2, housingY, housingW, housingH, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle colored border glow matching active lamp
+  const activeHex = isRed ? '#EF4444' : isYellow ? '#FACC15' : '#4ADE80';
+  ctx.strokeStyle = activeHex;
+  ctx.lineWidth = 4;
+  ctx.globalAlpha = pulse * 0.8;
+  ctx.beginPath();
+  ctx.roundRect(poleX - housingW / 2 + 5, housingY + 5, housingW - 10, housingH - 10, 19);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // 3 Lamps with hooded visors
+  const lamps: Array<{ y: number; active: boolean; onColor: string; offColor: string; glow: string }> = [
+    { y: housingY + 48, active: isRed, onColor: '#FF4D5A', offColor: '#451A1D', glow: 'rgba(239,68,68,0.55)' },
+    { y: housingY + 123, active: isYellow, onColor: '#FACC15', offColor: '#42360F', glow: 'rgba(250,204,21,0.55)' },
+    { y: housingY + 198, active: isGreen, onColor: '#4ADE80', offColor: '#123A24', glow: 'rgba(74,222,128,0.55)' },
+  ];
+
+  for (const lamp of lamps) {
+    if (lamp.active) {
+      const g = ctx.createRadialGradient(poleX, lamp.y, 10, poleX, lamp.y, 72 * pulse);
+      g.addColorStop(0, lamp.glow);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(poleX, lamp.y, 72 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hood visor
+    ctx.fillStyle = '#0F172A';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(poleX, lamp.y - 4, 31, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Lens
+    ctx.fillStyle = lamp.active ? lamp.onColor : lamp.offColor;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(poleX, lamp.y, 27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gloss highlight
+    if (lamp.active) {
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.beginPath();
+      ctx.ellipse(poleX - 8, lamp.y - 9, 9, 5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Right-side digital countdown plaque
+  const secNum = Math.max(1, Math.ceil(tl.timer));
+  const bx = poleX + housingW / 2 + 28;
+  const by = housingY + housingH / 2 - 42;
+  ctx.fillStyle = '#0F172A';
+  ctx.strokeStyle = activeHex;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, 76, 84, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = '800 44px "Baloo 2", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = activeHex;
+  ctx.fillText(String(secNum), bx + 38, by + 44);
+  ctx.textBaseline = 'alphabetic';
+
+  // Top label sign above housing
+  const signText = isRed ? (tl.isNearDoorTroll ? 'PHANH GẤP!' : 'ĐỨNG IM!') : isYellow ? 'CHUẨN BỊ!' : 'CHẠY ĐI!';
+  ctx.font = '800 28px "Baloo 2", sans-serif';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 7;
+  ctx.lineJoin = 'round';
+  ctx.strokeText(signText, poleX, housingY - 18);
+  ctx.fillStyle = activeHex;
+  ctx.fillText(signText, poleX, housingY - 18);
+
+  ctx.restore();
+}
+
+function drawTrafficLightningBolt(
+  ctx: CanvasRenderingContext2D,
+  targetX: number,
+  targetY: number,
+  timer: number,
+  time: number
+): void {
+  const alpha = Math.min(1, timer * 2.4);
+  const jitter = Math.sin(time * 90) * 18;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Outer golden glow stroke
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 24;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(targetX - 30 + jitter * 0.5, -180);
+  ctx.lineTo(targetX + 42 - jitter, 140);
+  ctx.lineTo(targetX - 34 + jitter, 320);
+  ctx.lineTo(targetX + 28 - jitter * 0.6, 510);
+  ctx.lineTo(targetX, targetY - 20);
+  ctx.stroke();
+
+  // Inner bright white core
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 9;
+  ctx.stroke();
+
+  // Impact shock ring on player feet
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(targetX, targetY - 14, 72 * alpha + 20, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }

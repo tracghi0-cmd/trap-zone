@@ -323,9 +323,13 @@ export const LEVELS_51_TO_100: LevelSpec[] = [
     s.goal = { x: 1640, y: 675, w: 112, h: 145, baseX: 1640, baseY: 675 };
   }, 165, 740, PALETTES.mint),
 
-  // 82: Đèn giao thông (đèn đỏ phải đứng yên!)
+  // 82 (Hiển thị Màn 161): Đèn Giao Thông Troll (2 bệ đỡ lơ lửng + đứng im khi đỏ an toàn 100%)
   mkSpec(82, 'traffic_light_cop', (s) => {
-    s.platforms = [mkPlat('floor', 40, 820, 1820, 260)];
+    s.platforms = [
+      mkPlat('floor', 40, 820, 1820, 260),
+      mkPlat('step', 560, 680, 240, 44),
+      mkPlat('step', 960, 600, 260, 44),
+    ];
     s.goal = { x: 1640, y: 675, w: 112, h: 145, baseX: 1640, baseY: 675 };
   }, 165, 740, PALETTES.sunny),
 

@@ -1020,9 +1020,12 @@ export class TrollPlatformerEngine {
     const dt = rawDt;
     s.time += dt;
 
-    // Decay screen flash & shake even during hitstop/death
+    // Decay screen flash, shake & lightning VFX even during hitstop/death
     s.flashAlpha = Math.max(0, s.flashAlpha - dt * 2.8);
     s.shakeTrauma = Math.max(0, s.shakeTrauma - dt * 2.1);
+    if (s.meta?.trafficLight && (s.meta.trafficLight.lightningTimer ?? 0) > 0) {
+      s.meta.trafficLight.lightningTimer = Math.max(0, (s.meta.trafficLight.lightningTimer ?? 0) - dt);
+    }
 
     // Smooth camera rotation/mirror transitions
     s.cameraFlipDeg = damp(s.cameraFlipDeg, s.targetCameraFlipDeg, 7.5, dt);
@@ -1210,8 +1213,12 @@ export class TrollPlatformerEngine {
     } else if (forceRight) {
       moveDir = 1;
     } else if (s.autoRun) {
-      // Brief 0.25s reaction beat after spawn, then crisp auto-run forward
-      moveDir = this.elapsedSec < 0.25 || (s.fireworkTrapActive && s.fireworkTrapTimer > 0) ? 0 : 1;
+      // Brief 0.25s reaction beat after spawn, and auto-brake to a safe standstill during Red light!
+      const isRedLight = s.meta?.trafficLight?.color === 'red';
+      moveDir =
+        this.elapsedSec < 0.25 || isRedLight || (s.fireworkTrapActive && s.fireworkTrapTimer > 0)
+          ? 0
+          : 1;
     }
 
     // Allow player to walk slightly easier during firework dodge

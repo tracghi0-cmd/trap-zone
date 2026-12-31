@@ -266,15 +266,32 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
 
     case 'traffic_badge': {
       const col = troll.light ?? 'green';
+      const sec = troll.lightTimer !== undefined ? Math.max(1, Math.ceil(troll.lightTimer)) : null;
       const bg = col === 'red' ? '#EF4444' : col === 'yellow' ? '#FACC15' : '#4ADE80';
-      const label = col === 'red' ? 'ĐÈN ĐỎ — ĐỨNG YÊN!' : col === 'yellow' ? 'CHUẨN BỊ...' : 'ĐÈN XANH — CHẠY!';
+      const textColor = col === 'red' ? '#FFFFFF' : '#162231';
+      const label =
+        col === 'red'
+          ? 'ĐÈN ĐỎ — ĐỨNG IM!'
+          : col === 'yellow'
+            ? 'SẮP ĐỎ — CHUẨN BỊ!'
+            : 'ĐÈN XANH — CHẠY!';
       return (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-20 -translate-x-1/2">
+        <div className="pointer-events-none fixed left-1/2 top-[104px] z-20 -translate-x-1/2 sm:top-[76px] md:top-[84px]">
           <div
-            className="flex items-center gap-2 rounded-2xl border-[3px] border-[#162231] px-5 py-2 font-display text-xl font-extrabold text-[#162231] shadow-[0_4px_0_#162231]"
-            style={{ backgroundColor: bg }}
+            className="flex items-center gap-2 whitespace-nowrap rounded-2xl border-[3px] border-[#162231] px-4 py-1.5 font-display text-base font-extrabold shadow-[0_4px_0_#162231] sm:px-5 sm:py-2 sm:text-xl"
+            style={{ backgroundColor: bg, color: textColor }}
           >
+            <span
+              aria-hidden="true"
+              className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#162231]"
+              style={{
+                backgroundColor: col === 'red' ? '#FEF2F2' : col === 'yellow' ? '#FEF9C3' : '#DCFCE7',
+              }}
+            />
             <span>{label}</span>
+            {sec !== null && (
+              <span className="tabular-nums opacity-95">({sec}s)</span>
+            )}
           </div>
         </div>
       );

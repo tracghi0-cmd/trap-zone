@@ -563,7 +563,19 @@ export interface TrollMetaState {
   cameraPanX?: number;
   zoomFollowPlayer?: boolean;
   slotState?: { timer: number; spinning: boolean; result: 'spike' | 'heart' | 'none'; reels: string[] };
-  trafficLight?: { color: 'green' | 'yellow' | 'red'; timer: number; grace: number };
+  trafficLight?: {
+    color: 'green' | 'yellow' | 'red';
+    timer: number;
+    grace: number;
+    duration?: number;
+    nearDoorTrollDone?: boolean;
+    isNearDoorTroll?: boolean;
+    lightningTimer?: number;
+    lightningX?: number;
+    lightningY?: number;
+    violatedInput?: boolean;
+    lastBeepSec?: number;
+  };
   mirageDoors?: MirageDoor[];
   ninjaSwapped?: boolean;
   tinyDoorGiant?: boolean;
@@ -617,6 +629,7 @@ export interface UiTrollSnapshot {
   bossHp?: number;
   bossMaxHp?: number;
   light?: 'green' | 'yellow' | 'red';
+  lightTimer?: number;
   reels?: string[];
   fixBtnX?: number;
   fixBtnY?: number;

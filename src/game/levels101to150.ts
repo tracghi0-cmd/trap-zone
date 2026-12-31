@@ -364,9 +364,13 @@ export const LEVELS_101_TO_150: LevelSpec[] = [
     s.spikes = mkSpikes('sp', 1120, 770, 2, false);
     s.goal = { x: 1640, y: 675, w: 112, h: 145, baseX: 1640, baseY: 675 };
   }),
-  // 147: Đèn đỏ bất ngờ
+  // 147 (Hiển thị Màn 42): Đèn Giao Thông Troll (2 bệ đỡ lơ lửng + đứng im khi đỏ an toàn 100%)
   mkSpec(147, 'sneaky_traffic_red', (s) => {
-    s.platforms = [mkPlat('floor', 40, 820, 1820, 260)];
+    s.platforms = [
+      mkPlat('floor', 40, 820, 1820, 260),
+      mkPlat('step', 560, 680, 240, 44),
+      mkPlat('step', 960, 600, 260, 44),
+    ];
     s.goal = { x: 1640, y: 675, w: 112, h: 145, baseX: 1640, baseY: 675 };
   }),
   // 148: Cửa hóa bồn cầu phút chót

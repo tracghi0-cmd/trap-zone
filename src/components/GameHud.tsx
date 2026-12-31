@@ -80,27 +80,28 @@ export function GameHud({
   const winCombo = hud.winCombo ?? 0;
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-1.5 pt-[max(6px,env(safe-area-inset-top))] pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pt-3 sm:pb-3">
-      {/* Top Perimeter Clusters — compact so 100% of icons fit inside 360px portrait phones */}
-      <div className="flex w-full items-start justify-between gap-1 sm:gap-2">
-        <div className="flex flex-col items-start gap-1">
-          <div className="flex items-center gap-1 sm:gap-2">
+      {/* Top Perimeter Clusters — 1.35x enlarged RGB LED toolbar (2 rows on mobile portrait, 1 spacious row on tablet/desktop) */}
+      <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
+        {/* Row 1 (mobile) / Left cluster (desktop): MÀN X/200, Deaths, Combo */}
+        <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:flex-col sm:items-start sm:gap-1.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <div
-              className="rgb-led-card rounded-xl px-1.5 py-1 sm:rounded-2xl sm:px-3.5 sm:py-1.5"
+              className="rgb-led-card rounded-xl px-3 py-1.5 sm:rounded-2xl sm:px-4 sm:py-2"
               style={{ ['--card-bg' as string]: '#fffdf7' }}
             >
-              <div className="whitespace-nowrap font-display text-[11px] font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl">
+              <div className="whitespace-nowrap font-display text-[15px] font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl md:text-[26px]">
                 MÀN {hud.levelId}/{hud.totalLevels}
               </div>
             </div>
 
             {!hud.fallingHudDetached && (
               <div
-                className="rgb-led-card flex items-center gap-1 rounded-xl px-1.5 py-1 sm:gap-1.5 sm:rounded-2xl sm:px-3 sm:py-1.5"
+                className="rgb-led-card flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 sm:gap-2 sm:rounded-2xl sm:px-4 sm:py-2"
                 style={{ ['--card-bg' as string]: '#fffdf7' }}
                 aria-label={`Số lần chết: ${hud.deaths}`}
               >
-                <Skull className="h-3.5 w-3.5 shrink-0 text-[#FF4D5A] sm:h-5 sm:w-5" />
-                <div className="font-display text-xs font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl">
+                <Skull className="h-[19px] w-[19px] shrink-0 text-[#FF4D5A] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
+                <div className="font-display text-[16px] font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl md:text-[26px]">
                   {hud.deaths}
                 </div>
               </div>
@@ -110,17 +111,17 @@ export function GameHud({
           {winCombo >= 2 && (
             <div
               data-testid="hud-combo-badge"
-              className="rgb-led-btn flex items-center gap-1 rounded-lg px-2 py-0.5 font-display text-[10px] font-extrabold tracking-wide text-[#fef08a] sm:rounded-xl sm:px-2.5 sm:py-1 sm:text-xs"
+              className="rgb-led-btn flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 font-display text-xs font-extrabold tracking-wide text-[#fef08a] sm:px-3 sm:py-1 sm:text-sm"
               style={{ ['--btn-bg' as string]: '#3b0764' }}
             >
-              <Sparkles className="h-3 w-3 text-[#facc15]" />
-              <span>COMBO x{winCombo}</span>
+              <Sparkles className="h-3.5 w-3.5 text-[#facc15]" />
+              <span className="whitespace-nowrap">COMBO x{winCombo}</span>
             </div>
           )}
         </div>
 
-        {/* Top-Right: Compact RGB LED Utility Icon Buttons — zero right-edge clipping */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-[3px] sm:gap-1.5">
+        {/* Row 2 (mobile) / Right cluster (desktop): 7 evenly spaced RGB LED utility buttons at 1.35x */}
+        <div className="pointer-events-auto grid w-full grid-cols-7 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:items-center sm:gap-2">
           <button
             type="button"
             tabIndex={-1}
@@ -130,7 +131,7 @@ export function GameHud({
             }}
             aria-label={hud.autoRun ? 'Chuyển sang tự điều khiển' : 'Bật tự chạy'}
             style={{ ['--btn-bg' as string]: hud.autoRun ? '#4ADE80' : '#fffdf7' }}
-            className="rgb-led-btn hidden h-10 items-center rounded-xl px-2.5 text-xs font-extrabold text-[#162231] transition-transform active:translate-y-[2px] lg:flex"
+            className="rgb-led-btn hidden h-[54px] shrink-0 items-center whitespace-nowrap rounded-2xl px-4 text-[15px] font-extrabold text-[#162231] transition-transform active:translate-y-[2px] lg:flex"
           >
             {hud.autoRun ? 'Tự chạy' : 'Tự lái'}
           </button>
@@ -146,9 +147,9 @@ export function GameHud({
             aria-label="Mở bản đồ tiến trình 200 màn"
             title="Debug / Tiến trình 200 màn"
             style={{ ['--btn-bg' as string]: '#fffdf7' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#0369A1] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#0369A1] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
-            <ClipboardList className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+            <ClipboardList className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
           </button>
 
           <button
@@ -162,9 +163,9 @@ export function GameHud({
             aria-label="Mở bảng xếp hạng Top Cao Thủ"
             title="Xếp hạng"
             style={{ ['--btn-bg' as string]: '#FFE169' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#B45309] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#B45309] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
-            <Trophy className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+            <Trophy className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
           </button>
 
           <button
@@ -178,9 +179,9 @@ export function GameHud({
             aria-label="Reset và đảo ngẫu nhiên 200 màn"
             title="Reset & Đảo map"
             style={{ ['--btn-bg' as string]: '#fffdf7' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#FF4D5A] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#FF4D5A] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
-            <RefreshCw className="h-3.5 w-3.5 stroke-[2.6] sm:h-4 sm:w-4" />
+            <RefreshCw className="h-[19px] w-[19px] stroke-[2.6] sm:h-[22px] sm:w-[22px] md:h-6 md:w-6" />
           </button>
 
           <button
@@ -193,9 +194,9 @@ export function GameHud({
             aria-label="Chơi lại màn này"
             title="Chơi lại"
             style={{ ['--btn-bg' as string]: '#fffdf7' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#162231] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#162231] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
-            <RotateCcw className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+            <RotateCcw className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
           </button>
 
           <button
@@ -216,7 +217,7 @@ export function GameHud({
                   ? '#FACC15'
                   : '#FFE169',
             }}
-            className={`rgb-led-btn relative flex h-7 w-7 items-center justify-center gap-1 rounded-lg text-xs font-extrabold transition-transform active:translate-y-[2px] sm:h-10 sm:w-auto sm:rounded-xl sm:px-2.5 ${
+            className={`rgb-led-btn relative flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-[15px] font-extrabold transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-auto md:px-4 ${
               hintLocked
                 ? 'text-[#475569] opacity-85'
                 : hintState === 'urgent'
@@ -225,17 +226,17 @@ export function GameHud({
             }`}
           >
             <Lightbulb
-              className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
+              className={`h-[19px] w-[19px] shrink-0 sm:h-6 sm:w-6 md:h-[23px] md:w-[23px] ${
                 hintLocked ? 'text-[#64748b]' : 'fill-[#F59E0B] text-[#162231]'
               }`}
             />
-            <span className="hidden sm:inline">Gợi ý</span>
+            <span className="hidden md:inline">Gợi ý</span>
             {hintLocked && (
               <span
                 aria-hidden="true"
-                className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#334155] text-white sm:static sm:h-4 sm:w-4"
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#334155] text-white md:static md:h-5 md:w-5"
               >
-                <Lock className="h-2 w-2 sm:h-2.5 sm:w-2.5" />
+                <Lock className="h-2.5 w-2.5 md:h-3 md:w-3" />
               </span>
             )}
           </button>
@@ -250,12 +251,12 @@ export function GameHud({
             aria-label={hud.muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
             title={hud.muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
             style={{ ['--btn-bg' as string]: '#fffdf7' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#162231] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#162231] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
             {hud.muted ? (
-              <VolumeX className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+              <VolumeX className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
             ) : (
-              <Volume2 className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+              <Volume2 className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
             )}
           </button>
 
@@ -269,9 +270,9 @@ export function GameHud({
             aria-label="Tạm dừng"
             title="Tạm dừng"
             style={{ ['--btn-bg' as string]: '#fffdf7' }}
-            className="rgb-led-btn flex h-7 w-7 items-center justify-center rounded-lg text-[#162231] transition-transform active:translate-y-[2px] sm:h-10 sm:w-10 sm:rounded-xl"
+            className="rgb-led-btn flex h-10 w-full items-center justify-center rounded-xl text-[#162231] transition-transform active:translate-y-[2px] sm:h-[46px] sm:w-[46px] sm:rounded-2xl md:h-[54px] md:w-[54px]"
           >
-            <Pause className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+            <Pause className="h-[19px] w-[19px] sm:h-6 sm:w-6 md:h-[27px] md:w-[27px]" />
           </button>
         </div>
       </div>

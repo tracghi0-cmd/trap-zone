@@ -1,5 +1,5 @@
 import { audio } from './audio';
-import { aabbOverlap, HAZARD_HITBOX_SCALE, insetRect, shrinkRect } from './physics';
+import { aabbOverlap, HAZARD_HITBOX_SCALE, insetRect, shrinkRect, TRAP_SPEED_SCALE } from './physics';
 import type { InputSnapshot, TrapModule, WorldState } from './types';
 
 export interface ExtendedTrapRuntimeContext {
@@ -11,6 +11,101 @@ export interface ExtendedTrapRuntimeContext {
 function ensureMeta(state: WorldState) {
   if (!state.meta) state.meta = {};
   return state.meta;
+}
+
+/** Shared initializer for both Màn 42 (id 147) and Màn 161 (id 82) Traffic Light Troll stages. */
+export function initTrafficLightTroll(s: WorldState): void {
+  const m = ensureMeta(s);
+  m.trafficLight = {
+    color: 'green',
+    timer: 3.0,
+    grace: 0,
+    duration: 3.0,
+    nearDoorTrollDone: false,
+    isNearDoorTroll: false,
+    lightningTimer: 0,
+    lightningX: s.player.x + s.player.w / 2,
+    lightningY: s.player.y + s.player.h,
+    violatedInput: false,
+    lastBeepSec: 3,
+  };
+  m.uiTroll = { kind: 'traffic_badge', light: 'green', lightTimer: 3.0 };
+}
+
+/** Shared updater for Traffic Light Troll — 3s Green (last 0.45s Yellow warning) / 3s Red + 1.0s near-door fake-out. */
+export function updateTrafficLightTroll(s: WorldState, scaledDt: number, input?: InputSnapshot): void {
+  const m = ensureMeta(s);
+  if (!m.trafficLight) {
+    initTrafficLightTroll(s);
+  }
+  const tl = m.trafficLight!;
+  // Convert trap-scaled dt back to real seconds so the cycle feels crisp at 3s / 3s / 1s
+  const dt = Math.min(0.08, Math.max(0, scaledDt / TRAP_SPEED_SCALE));
+
+  if ((tl.lightningTimer ?? 0) > 0) {
+    tl.lightningTimer = Math.max(0, (tl.lightningTimer ?? 0) - dt);
+  }
+
+  // Near-door troll surprise: flashes Red for 1.0s right before touching the goal door!
+  if (!tl.nearDoorTrollDone && tl.color !== 'red' && s.player.x >= s.goal.x - 290) {
+    tl.nearDoorTrollDone = true;
+    tl.isNearDoorTroll = true;
+    tl.color = 'red';
+    tl.timer = 1.0;
+    tl.duration = 1.0;
+    tl.grace = 0.42;
+    tl.violatedInput = false;
+    audio.playSiren();
+    s.comicPopup = {
+      text: 'PHANH GẤP! ĐÈN ĐỎ!',
+      x: Math.min(1650, Math.max(260, s.player.x + 28)),
+      y: Math.max(260, s.player.y - 48),
+      timer: 1.05,
+      color: '#EF4444',
+    };
+  } else {
+    tl.timer -= dt;
+    if (tl.color === 'green' && tl.timer <= 0.45 && tl.timer > 0) {
+      tl.color = 'yellow';
+      audio.playSlotTick();
+    } else if (tl.timer <= 0) {
+      if (tl.color === 'green' || tl.color === 'yellow') {
+        tl.color = 'red';
+        tl.timer = 3.0;
+        tl.duration = 3.0;
+        tl.grace = 0.55;
+        tl.isNearDoorTroll = false;
+        tl.violatedInput = false;
+        audio.playSiren();
+      } else {
+        tl.color = 'green';
+        tl.timer = 3.0;
+        tl.duration = 3.0;
+        tl.grace = 0;
+        tl.isNearDoorTroll = false;
+        tl.violatedInput = false;
+        audio.playSlotTick();
+      }
+    }
+  }
+
+  if (tl.color === 'red') {
+    tl.grace = Math.max(0, tl.grace - dt);
+    if (tl.grace <= 0 && input) {
+      const activelyMoving =
+        Boolean(input.leftHeld || input.rightHeld || input.jumpJustPressed || input.jumpHeld);
+      if (activelyMoving) {
+        tl.violatedInput = true;
+      }
+    }
+  }
+
+  if (!m.uiTroll || m.uiTroll.kind !== 'traffic_badge') {
+    m.uiTroll = { kind: 'traffic_badge', light: tl.color, lightTimer: Math.max(0, tl.timer) };
+  } else {
+    m.uiTroll.light = tl.color;
+    m.uiTroll.lightTimer = Math.max(0, tl.timer);
+  }
 }
 
 export function buildTraps51To100(): TrapModule[] {
@@ -589,39 +684,16 @@ export function buildTraps51To100(): TrapModule[] {
     },
   });
 
-  // 82: Đèn giao thông — đèn đỏ phải đứng yên!
+  // 82 (Màn 161): Đèn giao thông Troll — đồng bộ cơ chế 3s Xanh / 3s Đỏ + nháy đỏ 1s sát cửa!
   add({
     id: 'traffic_light_cop',
-    name: 'Đèn Giao Thông',
+    name: 'Đèn Giao Thông Troll',
     category: 'meta',
     onInit(s) {
-      const m = ensureMeta(s);
-      m.trafficLight = { color: 'green', timer: 1.5, grace: 0.4 };
-      m.uiTroll = { kind: 'traffic_badge', light: 'green' };
+      initTrafficLightTroll(s);
     },
-    onUpdate(s, dt) {
-      const m = ensureMeta(s);
-      const tl = m.trafficLight!;
-      tl.timer -= dt;
-      if (tl.timer <= 0) {
-        if (tl.color === 'green') {
-          tl.color = 'yellow';
-          tl.timer = 0.85;
-          audio.playSlotTick();
-        } else if (tl.color === 'yellow') {
-          tl.color = 'red';
-          tl.timer = 1.4;
-          tl.grace = 0.65;
-          audio.playSiren();
-        } else {
-          tl.color = 'green';
-          tl.timer = 2.4;
-        }
-        if (m.uiTroll) m.uiTroll.light = tl.color;
-      }
-      if (tl.color === 'red') {
-        tl.grace = Math.max(0, tl.grace - dt);
-      }
+    onUpdate(s, dt, input) {
+      updateTrafficLightTroll(s, dt, input);
     },
   });
 
@@ -1152,9 +1224,15 @@ export function checkExtendedHazards(state: WorldState, ctx: ExtendedTrapRuntime
     }
   }
 
-  // Stage 82 traffic light red check (forgiving reaction grace + speed threshold)
+  // Traffic Light Troll red violation check (Màn 42 & Màn 161): 100% safe when standing still!
   if (m.trafficLight && m.trafficLight.color === 'red' && m.trafficLight.grace <= 0) {
-    if (Math.abs(p.vx) > 155 || !p.onGround) {
+    if (m.trafficLight.violatedInput) {
+      m.trafficLight.lightningTimer = 0.52;
+      m.trafficLight.lightningX = p.x + p.w / 2;
+      m.trafficLight.lightningY = p.y + p.h;
+      m.trafficLight.violatedInput = false;
+      audio.playSiren();
+      ctx.spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#FACC15', 20);
       ctx.killPlayer('traffic');
       return true;
     }
