@@ -389,6 +389,15 @@ export interface WorldState {
 
 export type GiantVariant = 'uncle_beer' | 'baby_diaper' | 'belly_runner' | 'fart_statue';
 
+export type GiantPhysicsTwist =
+  | 'floor_tilt'
+  | 'moon_gravity'
+  | 'heavy_gravity'
+  | 'flip_180'
+  | 'reverse_controls'
+  | 'giant_snatch_bridge'
+  | 'giant_blow_door';
+
 export interface GiantDropItem {
   id: string;
   kind: 'poop' | 'mine';
@@ -449,6 +458,28 @@ export interface GiantEventState {
   controlScrambleX: number;
   controlScrambleY: number;
   seed: number;
+  /** Nâng cấp bẫy bẻ cong vật lý & tương tác thật (chống lặp màu nền) */
+  physicsTwist?: GiantPhysicsTwist;
+  twistActive?: boolean;
+  twistTimer?: number;
+  twistCooldown?: number;
+  twistTriggerCount?: number;
+  twistDir?: 1 | -1;
+  /** Bàn tay khổng lồ rút/nhấc cầu */
+  snatchPlatIndex?: number;
+  snatchBaseY?: number;
+  snatchProgress?: number;
+  snatchPhase?: 'idle' | 'warn' | 'lift' | 'hold' | 'return';
+  /** Người khổng lồ thổi dịch cửa đích */
+  doorBlowCount?: number;
+  doorBlowMax?: number;
+  doorBlowAnim?: number;
+  doorBlowFromX?: number;
+  doorBlowFromY?: number;
+  doorBlowToX?: number;
+  doorBlowToY?: number;
+  /** Nhắc chữ góc nghiêng/trọng lực nổi trên canvas */
+  twistWarningText?: string;
 }
 
 export interface MovingHazard {
@@ -674,5 +705,6 @@ export interface GameHudSnapshot {
   giantScrambleY?: number;
   winCombo?: number;
   slowMoActive?: boolean;
+  clearRoastText?: string;
   uiTroll?: UiTrollSnapshot;
 }

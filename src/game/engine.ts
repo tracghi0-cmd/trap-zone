@@ -27,7 +27,7 @@ import {
   type PersistedSave,
 } from './progression';
 import { renderGameWorld } from './renderer';
-import { pickTaunt } from './taunts';
+import { pickStageClearRoast, pickTaunt } from './taunts';
 import { checkEntityHazardCollisions, getTrapModule } from './trapLibrary';
 import type {
   CharacterId,
@@ -101,6 +101,10 @@ export class TrollPlatformerEngine {
   private winCombo = 0;
   private slowMoTimer = 0;
   private pendingStageClear = false;
+  private clearRoastText = '';
+  private stageClearAutoTimer = 0;
+  private portraitCamX = 0;
+  private portraitCamInit = false;
 
   private input: InputSnapshot = {
     jumpJustPressed: false,
@@ -509,6 +513,9 @@ export class TrollPlatformerEngine {
     this.stageDeaths = 0;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
+    this.clearRoastText = '';
+    this.stageClearAutoTimer = 0;
+    this.portraitCamInit = false;
     this.keys.clear();
     this.input.jumpJustPressed = false;
     this.input.jumpHeld = false;
@@ -524,6 +531,9 @@ export class TrollPlatformerEngine {
   public restartLevel(): void {
     audio.unlock();
     this.backHoldUntil = 0;
+    this.clearRoastText = '';
+    this.stageClearAutoTimer = 0;
+    this.portraitCamInit = false;
     this.input.jumpJustPressed = false;
     this.state = this.createWorld(this.getActualLevel(this.levelId));
     this.clearParticles();
@@ -541,6 +551,9 @@ export class TrollPlatformerEngine {
     this.winCombo = 0;
     this.slowMoTimer = 0;
     this.pendingStageClear = false;
+    this.clearRoastText = '';
+    this.stageClearAutoTimer = 0;
+    this.portraitCamInit = false;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
     this.keys.clear();
@@ -757,6 +770,7 @@ export class TrollPlatformerEngine {
       giantScrambleY: this.state.giantEvent?.controlScrambleY ?? 66,
       winCombo: this.winCombo,
       slowMoActive: this.slowMoTimer > 0,
+      clearRoastText: this.clearRoastText,
       uiTroll: this.state.meta?.uiTroll ? { ...this.state.meta.uiTroll } : undefined,
     });
   }
@@ -865,8 +879,6 @@ export class TrollPlatformerEngine {
 
   private winStage = (): void => {
     if (this.phase !== 'playing' || this.pendingStageClear) return;
-    this.pendingStageClear = true;
-    this.slowMoTimer = 0.3; // Hiệu ứng Slow-motion 0.3 giây lúc vừa chạm cửa qua màn!
     this.state.player.wonStage = true;
     this.state.player.expression = 'celebrate';
     this.state.fakeSkipVisible = false;
@@ -900,15 +912,33 @@ export class TrollPlatformerEngine {
     saveProgress(this.save);
     this.onScoreSync?.(this.save);
 
-    this.spawnExplosion(this.state.goal.x + this.state.goal.w / 2, this.state.goal.y + 40, 140);
+    // Bung pháo giấy rực rỡ + âm thanh tấu hài ngay khi chạm cửa đích
+    this.spawnExplosion(this.state.goal.x + this.state.goal.w / 2, this.state.goal.y + 40, 145);
+    this.spawnExplosion(this.state.player.x + this.state.player.w / 2, this.state.player.y + 20, 48);
     audio.playVictory();
+
+    if (this.levelId >= LEVELS.length) {
+      // Màn 200 phá đảo: giữ slow-mo và màn vinh danh Huyền Thoại
+      this.pendingStageClear = true;
+      this.slowMoTimer = 0.3;
+      this.emitHud();
+      return;
+    }
+
+    // Các màn 1–199: chữ cà khịa nổi đúng 0.8s rồi TỰ ĐỘNG chuyển thẳng màn kế tiếp!
+    this.clearRoastText = pickStageClearRoast(this.elapsedSec, this.stageDeaths);
+    this.pendingStageClear = false;
+    this.slowMoTimer = 0.16;
+    this.stageClearAutoTimer = 0.8;
+    this.phase = 'stageclear';
+    this.syncBodyState();
     this.emitHud();
   };
 
   private finalizeStageClear(): void {
     this.pendingStageClear = false;
     this.slowMoTimer = 0;
-    this.phase = this.levelId >= LEVELS.length ? 'victory' : 'stageclear';
+    this.phase = 'victory';
     this.syncBodyState();
     this.emitHud();
   }
@@ -969,6 +999,23 @@ export class TrollPlatformerEngine {
       s.player.walkDist += dt * 120;
       s.player.scaleX = 1 + Math.sin(s.time * 8.4) * 0.05;
       s.player.scaleY = 1 - Math.sin(s.time * 8.4) * 0.05;
+      return;
+    }
+
+    if (this.phase === 'stageclear') {
+      // Hiệu ứng chữ cà khịa nổi + pháo giấy đúng 0.8s rồi tự động chuyển màn!
+      const pDt = this.slowMoTimer > 0 ? rawDt * 0.35 : rawDt;
+      if (this.slowMoTimer > 0) this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+      this.stageClearAutoTimer -= rawDt;
+      s.time += pDt;
+      s.flashAlpha = Math.max(0, s.flashAlpha - rawDt * 2.8);
+      s.shakeTrauma = Math.max(0, s.shakeTrauma - rawDt * 2.1);
+      s.cameraFlipDeg = damp(s.cameraFlipDeg, 0, 8, rawDt);
+      this.updateParticles(pDt);
+      this.updateTrail(pDt);
+      if (this.stageClearAutoTimer <= 0) {
+        this.nextLevel();
+      }
       return;
     }
 
@@ -1139,6 +1186,15 @@ export class TrollPlatformerEngine {
     if (!p.slipping && !p.fartBlast && p.sleepTimer <= 0) {
       p.vx = damp(p.vx, targetVx, grip, dt);
     }
+
+    // Hiệu ứng trượt thật khi sàn nghiêng (tiltDeg ±20°)
+    const tiltDeg = s.meta?.tiltDeg ?? 0;
+    if (Math.abs(tiltDeg) > 1.5 && !p.wonStage) {
+      const tiltRad = (tiltDeg * Math.PI) / 180;
+      const slideFactor = p.onGround ? 1 : 0.35;
+      p.vx = clamp(p.vx + Math.sin(tiltRad) * 980 * slideFactor * dt, -760, 760);
+    }
+
     if (moveDir !== 0 && !p.slipping) p.facing = moveDir > 0 ? 1 : -1;
 
     // Coyote time & jump buffer
@@ -1323,20 +1379,68 @@ export class TrollPlatformerEngine {
     ctx.fillStyle = outerGrad;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Responsive Portrait & Landscape: màn ngang mở rộng tầm nhìn tự nhiên hai bên!
+    // Responsive Portrait 4:5 (Zoom đồng đều 1.5x–1.92x, KHÔNG kéo giãn/méo hình/lệch hitbox) & Landscape rộng
     const aspect = cw / Math.max(1, ch);
+    const isPortraitPlay = aspect < 0.95 && this.phase !== 'title';
     const isLandscapeWide = aspect > WORLD_W / WORLD_H;
-    const scale = isLandscapeWide ? ch / WORLD_H : Math.min(cw / WORLD_W, ch / WORLD_H);
-    const ox = (cw - WORLD_W * scale) / 2;
-    const oy = (ch - WORLD_H * scale) / 2;
+
+    let scale: number;
+    let ox: number;
+    let oy: number;
+    let viewCenterX = WORLD_W / 2;
+
+    if (isPortraitPlay) {
+      // Khung chơi dọc 4:5 chiếm ~75%–80% vùng giữa, nằm gọn giữa HUD trên và nút bấm dưới
+      const frameH = Math.min(ch * 0.78, cw * 1.25);
+      const frameTop = clamp(ch * 0.08 + (ch * 0.78 - frameH) * 0.45, ch * 0.055, Math.max(0, ch - frameH - ch * 0.095));
+
+      const baseFitW = cw / WORLD_W;
+      const fitH = frameH / WORLD_H;
+      scale = clamp(fitH, baseFitW * 1.5, baseFitW * 1.92);
+
+      const visW = cw / scale;
+      const p = this.state.player;
+      const lookAhead = p.facing === 1 ? visW * 0.16 : -visW * 0.12;
+      const minX = this.state.worldMinX;
+      const maxX = Math.max(minX, this.state.worldMaxX - visW);
+      const targetViewX = clamp(p.x + p.w / 2 + lookAhead - visW / 2, minX, maxX);
+
+      if (!this.portraitCamInit || Math.abs(targetViewX - this.portraitCamX) > 640) {
+        this.portraitCamX = targetViewX;
+        this.portraitCamInit = true;
+      } else {
+        this.portraitCamX += (targetViewX - this.portraitCamX) * 0.16;
+      }
+
+      ox = -(this.portraitCamX - this.state.cameraX) * scale;
+      oy = frameTop + frameH / 2 - 560 * scale;
+      viewCenterX = this.portraitCamX + visW / 2 - this.state.cameraX;
+
+      // Vẽ khung nền mềm nhẹ tách biệt nhẹ vùng HUD trên/dưới với khung 4:5
+      ctx.fillStyle = 'rgba(12, 18, 34, 0.22)';
+      ctx.fillRect(0, 0, cw, frameTop);
+      ctx.fillRect(0, frameTop + frameH, cw, Math.max(0, ch - (frameTop + frameH)));
+
+      ctx.beginPath();
+      ctx.rect(0, frameTop, cw, frameH);
+      ctx.clip();
+
+      // Nền trời tràn đầy khung 4:5 để không hở viền khi camera phóng to
+      ctx.fillStyle = outerGrad;
+      ctx.fillRect(0, frameTop, cw, frameH);
+    } else {
+      scale = isLandscapeWide ? ch / WORLD_H : Math.min(cw / WORLD_W, ch / WORLD_H);
+      ox = (cw - WORLD_W * scale) / 2;
+      oy = (ch - WORLD_H * scale) / 2;
+      if (!isLandscapeWide) {
+        ctx.beginPath();
+        ctx.rect(ox, oy, WORLD_W * scale, WORLD_H * scale);
+        ctx.clip();
+      }
+    }
+
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
-
-    if (!isLandscapeWide) {
-      ctx.beginPath();
-      ctx.rect(0, 0, WORLD_W, WORLD_H);
-      ctx.clip();
-    }
 
     renderGameWorld(
       ctx,
@@ -1345,9 +1449,22 @@ export class TrollPlatformerEngine {
       this.save.selectedChar,
       this.save.totalDeaths,
       this.phase === 'title',
-      this.trail
+      this.trail,
+      viewCenterX
     );
 
     ctx.restore();
+
+    // Đường sáng tinh tế viền trên/dưới khung chơi 4:5 trên điện thoại dọc
+    if (isPortraitPlay) {
+      const frameH = Math.min(ch * 0.78, cw * 1.25);
+      const frameTop = clamp(ch * 0.08 + (ch * 0.78 - frameH) * 0.45, ch * 0.055, Math.max(0, ch - frameH - ch * 0.095));
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(0, frameTop, cw, 2);
+      ctx.fillRect(0, frameTop + frameH - 2, cw, 2);
+      ctx.restore();
+    }
   }
 }

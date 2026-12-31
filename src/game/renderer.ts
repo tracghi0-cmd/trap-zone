@@ -30,16 +30,19 @@ export function renderGameWorld(
   selectedChar: CharacterId,
   deaths: number,
   isTitleMode: boolean,
-  trail?: TrailPoint[]
+  trail?: TrailPoint[],
+  viewCenterX?: number
 ): void {
   const pal = state.palette;
+  const overlayCx = viewCenterX ?? WORLD_W / 2;
 
   // Fill background with sky gradient (covers full logical frame even during rotation)
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  const skyGrad = ctx.createLinearGradient(0, -180, 0, WORLD_H + 180);
   skyGrad.addColorStop(0, pal.skyTop);
-  skyGrad.addColorStop(1, pal.skyBottom);
+  skyGrad.addColorStop(0.85, pal.skyBottom);
+  skyGrad.addColorStop(1, pal.hillNear);
   ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(-600, -600, WORLD_W + 1200, WORLD_H + 1200);
 
   // Subtle sun & atmospheric rays
   const sunX = 1520 - state.cameraX * 0.04;
@@ -90,8 +93,9 @@ export function renderGameWorld(
 
   ctx.save();
   ctx.translate(WORLD_W / 2 + sx, WORLD_H / 2 + sy);
-  if (Math.abs(state.cameraFlipDeg) > 0.2) {
-    ctx.rotate((state.cameraFlipDeg * Math.PI) / 180);
+  const totalRotDeg = state.cameraFlipDeg + (state.meta?.tiltDeg ?? 0);
+  if (Math.abs(totalRotDeg) > 0.2) {
+    ctx.rotate((totalRotDeg * Math.PI) / 180);
   }
   const zScale = state.meta?.zoomScale ?? 1;
   ctx.scale(state.cameraMirrorX * zScale, zScale);
@@ -351,8 +355,8 @@ export function renderGameWorld(
   if (state.lagFrozen) {
     ctx.save();
     ctx.fillStyle = 'rgba(22, 34, 49, 0.35)';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    ctx.translate(WORLD_W / 2, WORLD_H / 2 - 40);
+    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
+    ctx.translate(overlayCx, WORLD_H / 2 - 40);
     ctx.fillStyle = '#FFFDF7';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 6;
@@ -391,15 +395,15 @@ export function renderGameWorld(
   if (state.blackoutActive) {
     ctx.save();
     ctx.fillStyle = 'rgba(5, 8, 16, 0.96)';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FACC15';
-    ctx.font = '800 72px "Baloo 2", sans-serif';
-    ctx.fillText(state.blackoutText || 'QUÊN ĐÓNG TIỀN ĐIỆN', WORLD_W / 2, WORLD_H / 2 - 20);
+    ctx.font = '800 66px "Baloo 2", sans-serif';
+    ctx.fillText(state.blackoutText || 'QUÊN ĐÓNG TIỀN ĐIỆN', overlayCx, WORLD_H / 2 - 20);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = '700 30px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('Chờ đóng tiền điện xíu...', WORLD_W / 2, WORLD_H / 2 + 54);
+    ctx.font = '700 28px "Be Vietnam Pro", sans-serif';
+    ctx.fillText('Chờ đóng tiền điện xíu...', overlayCx, WORLD_H / 2 + 54);
     ctx.restore();
   }
 
@@ -407,10 +411,10 @@ export function renderGameWorld(
   if (state.lowBatteryActive) {
     ctx.save();
     ctx.fillStyle = 'rgba(3, 4, 8, 0.98)';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(-600, -400, WORLD_W + 1200, WORLD_H + 800);
     // Blinking red battery outline
     const blink = Math.sin(state.time * 12) > -0.2;
-    const bx = WORLD_W / 2 - 110;
+    const bx = overlayCx - 110;
     const by = WORLD_H / 2 - 90;
     ctx.strokeStyle = blink ? '#EF4444' : '#7F1D1D';
     ctx.lineWidth = 10;
@@ -423,11 +427,11 @@ export function renderGameWorld(
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 54px "Baloo 2", sans-serif';
-    ctx.fillText('PIN YẾU 1% — SẮP SẬP NGUỒN', WORLD_W / 2, WORLD_H / 2 + 95);
+    ctx.font = '800 48px "Baloo 2", sans-serif';
+    ctx.fillText('PIN YẾU 1% — SẮP SẬP NGUỒN', overlayCx, WORLD_H / 2 + 95);
     ctx.fillStyle = '#94A3B8';
-    ctx.font = '600 28px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('Đang tắt màn hình...', WORLD_W / 2, WORLD_H / 2 + 148);
+    ctx.font = '600 26px "Be Vietnam Pro", sans-serif';
+    ctx.fillText('Đang tắt màn hình...', overlayCx, WORLD_H / 2 + 148);
     ctx.restore();
   }
 }
@@ -467,15 +471,15 @@ function drawHillLayer(
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(0, WORLD_H);
-  for (let x = 0; x <= WORLD_W + 40; x += 40) {
+  ctx.moveTo(-400, WORLD_H + 600);
+  for (let x = -400; x <= WORLD_W + 440; x += 40) {
     const wx = x + scrollX;
     const h =
       Math.sin((wx / period) * Math.PI * 2) * amp * 0.65 +
       Math.cos((wx / (period * 0.52)) * Math.PI * 2) * amp * 0.25;
     ctx.lineTo(x, baseY - h);
   }
-  ctx.lineTo(WORLD_W, WORLD_H);
+  ctx.lineTo(WORLD_W + 440, WORLD_H + 600);
   ctx.closePath();
   ctx.fill();
   ctx.restore();

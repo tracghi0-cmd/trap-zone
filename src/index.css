@@ -42,6 +42,12 @@
   -webkit-text-stroke: 2.5px #162231;
 }
 
+.text-stroke-ink-lg {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px #162231;
+  text-shadow: 0 6px 0 #162231, 0 10px 24px rgba(15, 23, 42, 0.55);
+}
+
 .toy-panel {
   background: #fffdf7;
   border: 3px solid #162231;
@@ -86,6 +92,33 @@
 
 .animate-taunt-pop {
   animation: tauntPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes roastBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -42%) scale(0.58) rotate(-5deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -52%) scale(1.12) rotate(2deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, -52%) scale(1.03) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -62%) scale(0.95) rotate(0deg);
+  }
+}
+
+.animate-roast-burst {
+  animation: roastBurst 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes floatSlow {
@@ -345,6 +378,7 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-taunt-pop,
+  .animate-roast-burst,
   .animate-hint-glow,
   .animate-hint-urgent,
   .animate-current-stage,

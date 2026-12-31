@@ -461,46 +461,16 @@ export function GameHud({
         </div>
       )}
 
-      {/* STAGE CLEAR MODAL */}
+      {/* STAGE CLEAR FLOATING ROAST (0.8s, no popup box, auto-advances!) */}
       {hud.phase === 'stageclear' && (
-        <div className="animate-taunt-pop pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[min(92vw,440px)]">
-          <div className="rgb-led-card flex flex-col items-center gap-4 rounded-3xl p-6 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-[3px] border-[#162231] bg-[#FFE169] text-[#162231] shadow-[0_4px_0_#162231]">
-              <Sparkles className="h-8 w-8" />
-            </div>
-            <div>
-              <div className="text-xs font-extrabold uppercase tracking-wider text-[#15803d]">
-                Qua màn {hud.levelId} / {hud.totalLevels}
-              </div>
-              <h2 className="mt-1 font-display text-3xl font-extrabold text-[#162231]">
-                Khá đấy! Nhưng chưa xong đâu!
-              </h2>
-            </div>
-
-            <div className="grid w-full grid-cols-2 gap-3 text-center">
-              <div className="rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] p-2.5">
-                <div className="text-[11px] font-bold text-[#64748b]">Chết màn này</div>
-                <div className="font-display text-2xl font-extrabold tabular-nums text-[#FF4D5A]">
-                  {hud.stageDeaths}
-                </div>
-              </div>
-              <div className="rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] p-2.5">
-                <div className="text-[11px] font-bold text-[#64748b]">Thời gian</div>
-                <div className="font-display text-2xl font-extrabold tabular-nums text-[#162231]">
-                  {hud.elapsedSec}s
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              data-start="true"
-              onClick={onNext}
-              className="toy-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FF4D5A] px-6 py-3 font-display text-xl font-extrabold text-white"
-            >
-              <Play className="h-5 w-5 fill-current" />
-              <span>MÀN TIẾP THEO</span>
-            </button>
+        <div
+          key={`roast-${hud.levelId}`}
+          role="status"
+          aria-live="polite"
+          className="animate-roast-burst pointer-events-none fixed left-1/2 top-1/2 z-30 w-[min(92vw,680px)] px-4 text-center"
+        >
+          <div className="font-display text-3xl font-black leading-tight tracking-wide text-[#FFE169] text-stroke-ink-lg sm:text-5xl">
+            {hud.clearRoastText || 'Khá đấy! Qua màn tiếp xem nào! 😈'}
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { aabbOverlap, clamp, HAZARD_HITBOX_SCALE, shrinkRect } from './physics';
 import type {
   GiantDropItem,
   GiantEventState,
+  GiantPhysicsTwist,
   GiantVariant,
   WorldState,
 } from './types';
@@ -15,6 +16,7 @@ export interface GiantStageSpec {
   interval: number;
   dropCount: number;
   windDir?: -1 | 1;
+  twist: GiantPhysicsTwist;
   hint: string;
 }
 
@@ -24,47 +26,47 @@ export interface GiantStageSpec {
  * Chia đều cho 4 biến thể: 9 Ông Chú Bụng Bia + 9 Em Bé Đóng Bỉm + 8 Gã Đau Bụng + 8 Tượng Thần Xì Hơi.
  */
 export const GIANT_STAGE_SPECS: Record<number, GiantStageSpec> = {
-  // === 1. ÔNG CHÚ BỤNG BIA KHỔNG LỒ (9 màn) ===
-  16: { variant: 'uncle_beer', interval: 2.8, dropCount: 1, hint: 'Coi chừng bầu trời đổ mưa socola — thấy bóng đen thì nhảy né sang bên!' },
-  31: { variant: 'uncle_beer', interval: 2.6, dropCount: 2, hint: 'Ông chú phía sau đang rặn đỏ mặt, đừng đứng dưới hai cái bóng tròn trên đầu!' },
-  51: { variant: 'uncle_beer', interval: 2.5, dropCount: 2, hint: 'Nghe tiếng "ư ư" là chuẩn bị chạy khỏi vùng bóng đen ngay nhé!' },
-  81: { variant: 'uncle_beer', interval: 2.4, dropCount: 2, hint: 'Socola bay xuống rất êm nhưng trúng đúng tâm là dẹp lép như bánh tráng!' },
-  83: { variant: 'uncle_beer', interval: 2.7, dropCount: 1, hint: 'Đợi cái bóng đen hiện lên rồi lướt nhanh qua trước khi chú kịp thả.' },
-  104: { variant: 'uncle_beer', interval: 2.3, dropCount: 2, hint: 'Ông chú bụng bia nhắm hơi chuẩn đấy — giữ nhịp chạy và né vùng tối!' },
-  121: { variant: 'uncle_beer', interval: 2.2, dropCount: 3, hint: 'Mưa socola ba chấm liên hoàn! Cứ cách ra khỏi vòng đen 1 giây là an toàn.' },
-  151: { variant: 'uncle_beer', interval: 2.4, dropCount: 2, hint: 'Bầu trời hôm nay không có nắng, chỉ có bóng đen cảnh báo dưới chân thôi.' },
-  181: { variant: 'uncle_beer', interval: 2.1, dropCount: 3, hint: 'Ông chú hết giờ nghỉ rồi, chạy lách qua từng cái bóng tròn trước khi nó đáp!' },
+  // === 1. ÔNG CHÚ BỤNG BIA KHỔNG LỒ (9 màn — xoay vòng đa dạng bẫy vật lý) ===
+  16: { variant: 'uncle_beer', interval: 2.8, dropCount: 1, twist: 'floor_tilt', hint: 'Sàn đột ngột nghiêng 20 độ khiến bạn trượt tuột — nhảy ngược hướng để giữ thăng bằng!' },
+  31: { variant: 'uncle_beer', interval: 2.6, dropCount: 2, twist: 'giant_blow_door', hint: 'Coi chừng ông chú phồng má thổi bay cửa đích khi bạn vừa tới gần!' },
+  51: { variant: 'uncle_beer', interval: 2.5, dropCount: 2, twist: 'moon_gravity', hint: 'Trọng lực mặt trăng bất ngờ kéo lên trời — giữ nhịp nhảy nhẹ kẻo bay quá cao!' },
+  81: { variant: 'uncle_beer', interval: 2.4, dropCount: 2, twist: 'flip_180', hint: 'Thế giới lật ngược 180 độ trong 3 giây! Giữ bình tĩnh cho tới khi xoay lại.' },
+  83: { variant: 'uncle_beer', interval: 2.7, dropCount: 1, twist: 'giant_snatch_bridge', hint: 'Bàn tay khổng lồ sắp thò xuống rút cầu phía trước — nhảy vượt khe hoặc chờ trả cầu!' },
+  104: { variant: 'uncle_beer', interval: 2.3, dropCount: 2, twist: 'heavy_gravity', hint: 'Trọng lực siêu nặng kéo rơi như chì! Canh sát mép mới bật nhảy.' },
+  121: { variant: 'uncle_beer', interval: 2.2, dropCount: 3, twist: 'reverse_controls', hint: 'Phím trái/phải đột ngột bị hoán đổi 3 giây — bấm ngược lại để thoát bẫy!' },
+  151: { variant: 'uncle_beer', interval: 2.4, dropCount: 2, twist: 'floor_tilt', hint: 'Vừa mưa socola vừa nghiêng sàn 20 độ — nhảy đúp ngược dốc là chìa khóa.' },
+  181: { variant: 'uncle_beer', interval: 2.1, dropCount: 3, twist: 'giant_blow_door', hint: 'Cửa đích sẽ bị thổi lùi 2 lần! Đừng mừng sớm, đuổi theo và chạm cửa thật.' },
 
   // === 2. EM BÉ KHỔNG LỒ ĐÓNG BỈM (9 màn) ===
-  28: { variant: 'baby_diaper', interval: 3.1, dropCount: 1, hint: 'Bé ngoan sắp ngồi phịch xuống sàn rồi — bật cao lên để cưỡi sóng xung kích!' },
-  37: { variant: 'baby_diaper', interval: 2.9, dropCount: 1, hint: 'Thấy vòng vàng dưới tã bỉm sáng lên thì nhảy nhẹ qua sóng đẩy nhé.' },
-  53: { variant: 'baby_diaper', interval: 2.7, dropCount: 1, hint: 'Đừng đứng gần chỗ em bé khổng lồ đáp đất kẻo bị hất tung lên mây!' },
-  85: { variant: 'baby_diaper', interval: 2.8, dropCount: 1, hint: 'Sóng xung kích của bỉm khổng lồ đẩy cực xa — canh đúng lúc nhảy vượt sóng!' },
-  91: { variant: 'baby_diaper', interval: 2.6, dropCount: 1, hint: 'Bé bò ngang rồi mới ngồi xuống, nhìn bóng cảnh báo 1 giây là kịp bật.' },
-  106: { variant: 'baby_diaper', interval: 2.5, dropCount: 1, hint: 'Nhảy đúp đúng nhịp khi sàn rung mạnh để tận dụng cú hất thành bước đệm!' },
-  128: { variant: 'baby_diaper', interval: 2.5, dropCount: 1, hint: 'Đừng coi thường chiếc bỉm trắng khổng lồ, nó có sức bật như lò xo đấy.' },
-  153: { variant: 'baby_diaper', interval: 2.4, dropCount: 1, hint: 'Mỗi tiếng "bủm" trầm của bé sẽ đẩy sóng lan hai bên, cứ nhảy qua là ổn.' },
-  182: { variant: 'baby_diaper', interval: 2.3, dropCount: 1, hint: 'Em bé đóng bỉm đang tăng tốc bò qua màn, canh vòng cảnh báo mà bật nhé!' },
+  28: { variant: 'baby_diaper', interval: 3.1, dropCount: 1, twist: 'moon_gravity', hint: 'Em bé ngồi phịch kết hợp trọng lực mặt trăng — bay cực xa, canh điểm đáp nhé!' },
+  37: { variant: 'baby_diaper', interval: 2.9, dropCount: 1, twist: 'floor_tilt', hint: 'Sức nặng của bé làm nghiêng cả mặt sàn 20 độ! Nhảy ngược chiều trượt ngay.' },
+  53: { variant: 'baby_diaper', interval: 2.7, dropCount: 1, twist: 'heavy_gravity', hint: 'Chiếc bỉm siêu nặng khiến trọng lực tăng gấp đôi — bật nhảy sớm hơn bình thường!' },
+  85: { variant: 'baby_diaper', interval: 2.8, dropCount: 1, twist: 'giant_snatch_bridge', hint: 'Tay khổng lồ vừa rút cầu vừa rung đất — canh vòng vàng để nhảy qua khe.' },
+  91: { variant: 'baby_diaper', interval: 2.6, dropCount: 1, twist: 'reverse_controls', hint: 'Sóng xung kích làm đảo ngược điều khiển trái/phải trong 3 giây!' },
+  106: { variant: 'baby_diaper', interval: 2.5, dropCount: 1, twist: 'giant_blow_door', hint: 'Bé thổi cửa đích chạy sang chỗ khác khi bạn nhảy gần tới!' },
+  128: { variant: 'baby_diaper', interval: 2.5, dropCount: 1, twist: 'flip_180', hint: 'Nhảy đúp đúng nhịp khi cả màn hình lật ngược 180 độ!' },
+  153: { variant: 'baby_diaper', interval: 2.4, dropCount: 1, twist: 'moon_gravity', hint: 'Trọng lực mặt trăng giúp vượt sóng dễ hơn nhưng coi chừng quá đà!' },
+  182: { variant: 'baby_diaper', interval: 2.3, dropCount: 1, twist: 'floor_tilt', hint: 'Sàn lắc nghiêng 20 độ theo nhịp bò của em bé khổng lồ — giữ nhịp bật!' },
 
   // === 3. GÃ KHỔNG LỒ ĐAU BỤNG (8 màn) ===
-  32: { variant: 'belly_runner', interval: 2.8, dropCount: 2, hint: 'Thấy bãi mìn nâu lấp lánh dưới chân thì nhảy vọt qua kẻo trượt dài!' },
-  41: { variant: 'belly_runner', interval: 2.6, dropCount: 3, hint: 'Gã ôm bụng chạy ngang làm rung đất và rải bẫy — luôn chừa cú nhảy đúp phòng hờ!' },
-  56: { variant: 'belly_runner', interval: 2.7, dropCount: 2, hint: 'Đạp trúng bãi socola hoạt hình là trượt không phanh, nhớ bật cao cứu mình!' },
-  86: { variant: 'belly_runner', interval: 2.5, dropCount: 3, hint: 'Mìn nâu luôn có bóng tròn báo trước 1 giây, đi chậm một chút rồi nhảy qua!' },
-  107: { variant: 'belly_runner', interval: 2.4, dropCount: 3, hint: 'Mặt gã tái mét rồi, chuẩn bị đón cơn mưa bẫy trượt khắp đường chạy.' },
-  131: { variant: 'belly_runner', interval: 2.3, dropCount: 4, hint: 'Đừng bám sát sàn khi đất đang rung, dùng nhịp nhảy nhẹ để vượt bãi mìn.' },
-  155: { variant: 'belly_runner', interval: 2.4, dropCount: 3, hint: 'Trượt vì bãi mìn cũng vui nhưng nhớ nhảy lại trước khi lao xuống mép!' },
-  183: { variant: 'belly_runner', interval: 2.2, dropCount: 4, hint: 'Gã đau bụng chạy hết tốc lực rồi — cứ thấy bóng nhỏ là bật qua gọn gàng.' },
+  32: { variant: 'belly_runner', interval: 2.8, dropCount: 2, twist: 'heavy_gravity', hint: 'Chạy qua bãi mìn khi trọng lực nặng như chì — đừng bước sát mép quá!' },
+  41: { variant: 'belly_runner', interval: 2.6, dropCount: 3, twist: 'giant_snatch_bridge', hint: 'Gã ôm bụng chạy ngang rồi bàn tay khổng lồ nhấc bổng cầu lên mất!' },
+  56: { variant: 'belly_runner', interval: 2.7, dropCount: 2, twist: 'flip_180', hint: 'Đạp trúng socola chưa đủ, màn hình còn lật ngược 180 độ nữa đấy!' },
+  86: { variant: 'belly_runner', interval: 2.5, dropCount: 3, twist: 'floor_tilt', hint: 'Sàn nghiêng 20 độ biến bãi mìn nâu thành cầu trượt tử thần!' },
+  107: { variant: 'belly_runner', interval: 2.4, dropCount: 3, twist: 'reverse_controls', hint: 'Trái thành phải, phải thành trái — vừa né mìn vừa giữ cái đầu lạnh!' },
+  131: { variant: 'belly_runner', interval: 2.3, dropCount: 4, twist: 'giant_blow_door', hint: 'Cửa đích sẽ né khỏi hơi thở của gã đau bụng khi bạn áp sát!' },
+  155: { variant: 'belly_runner', interval: 2.4, dropCount: 3, twist: 'moon_gravity', hint: 'Lơ lửng như trên mặt trăng để nhảy vượt liên hoàn bãi mìn nâu.' },
+  183: { variant: 'belly_runner', interval: 2.2, dropCount: 4, twist: 'giant_snatch_bridge', hint: 'Cầu bị rút, mìn rơi khắp nơi — cứ giữ cú nhảy đúp phòng thân nhé!' },
 
   // === 4. TƯỢNG THẦN KHỔNG LỒ XÌ HƠI (8 màn) ===
-  38: { variant: 'fart_statue', interval: 3.4, dropCount: 1, windDir: -1, hint: 'Khi làn khói xanh thổi tới, giữ nhịp và đừng đuổi theo nút nhảy mất bình tĩnh!' },
-  48: { variant: 'fart_statue', interval: 3.2, dropCount: 1, windDir: -1, hint: 'Tượng thần phồng bụng là sắp thổi khí đẩy lùi kèm choáng 3 giây đấy.' },
-  60: { variant: 'fart_statue', interval: 3.1, dropCount: 1, windDir: -1, hint: 'Hơi xanh làm nút nhảy chạy khắp màn trong 3 giây — dùng phím Space hoặc bình tĩnh bám theo!' },
-  87: { variant: 'fart_statue', interval: 3.0, dropCount: 1, windDir: -1, hint: 'Tượng đá có 1 giây báo hiệu khói xanh nhạt; bật lên cao tránh luồng chính nhé.' },
-  109: { variant: 'fart_statue', interval: 2.9, dropCount: 1, windDir: 1, hint: 'Lần này luồng khói đẩy xuôi chiều về phía trước — coi chừng trượt quá đà!' },
-  132: { variant: 'fart_statue', interval: 2.9, dropCount: 1, windDir: -1, hint: 'Vừa bị đẩy lùi vừa quay sao 3 giây: cứ giữ hướng phải chờ khói tan rồi tiến!' },
-  158: { variant: 'fart_statue', interval: 2.8, dropCount: 1, windDir: -1, hint: 'Đừng hoảng khi nút nhảy nhảy tưng tưng — hết 3 giây nó lại ngoan ngay thôi.' },
-  184: { variant: 'fart_statue', interval: 2.7, dropCount: 1, windDir: -1, hint: 'Tiếng "bủm" của tượng đá vang lên là lúc khói xanh quét ngang, nhảy lên trên đỉnh!' },
+  38: { variant: 'fart_statue', interval: 3.4, dropCount: 1, windDir: -1, twist: 'reverse_controls', hint: 'Khói xanh vừa đẩy lùi vừa đảo nút trái/phải 3 giây — bình tĩnh đổi hướng!' },
+  48: { variant: 'fart_statue', interval: 3.2, dropCount: 1, windDir: -1, twist: 'floor_tilt', hint: 'Tượng thần thổi mạnh làm nghiêng cả sàn đất 20 độ về phía sau!' },
+  60: { variant: 'fart_statue', interval: 3.1, dropCount: 1, windDir: -1, twist: 'giant_blow_door', hint: 'Làn khói xanh thổi bay luôn cả cửa đích sang vị trí khác!' },
+  87: { variant: 'fart_statue', interval: 3.0, dropCount: 1, windDir: -1, twist: 'flip_180', hint: 'Bụm mũi lại: tượng đá xoay ngược màn hình 180 độ đúng 3 giây!' },
+  109: { variant: 'fart_statue', interval: 2.9, dropCount: 1, windDir: 1, twist: 'moon_gravity', hint: 'Gió xuôi chiều kèm trọng lực mặt trăng — coi chừng bay vọt qua đích!' },
+  132: { variant: 'fart_statue', interval: 2.9, dropCount: 1, windDir: -1, twist: 'heavy_gravity', hint: 'Bầu không khí nặng như chì khiến bạn rơi cực nhanh giữa luồng khói.' },
+  158: { variant: 'fart_statue', interval: 2.8, dropCount: 1, windDir: -1, twist: 'giant_snatch_bridge', hint: 'Cẩn thận! Tay khổng lồ thò xuống nhấc mất cầu ngay lúc khói đang thổi.' },
+  184: { variant: 'fart_statue', interval: 2.7, dropCount: 1, windDir: -1, twist: 'flip_180', hint: 'Màn cuối nhóm: khói xanh + lật ngược 180° + nút nhảy nhảy tưng tưng!' },
 };
 
 export const GIANT_LEVEL_IDS = Object.keys(GIANT_STAGE_SPECS).map(Number);
@@ -122,6 +124,20 @@ export function createGiantEvent(levelId: number): GiantEventState | undefined {
     controlScrambleX: 64,
     controlScrambleY: 66,
     seed: levelId * 17,
+    physicsTwist: spec.twist,
+    twistActive: false,
+    twistTimer: 0,
+    twistCooldown: 1.5,
+    twistTriggerCount: 0,
+    twistDir: levelId % 2 === 0 ? 1 : -1,
+    snatchPlatIndex: -1,
+    snatchBaseY: 0,
+    snatchProgress: 0,
+    snatchPhase: 'idle',
+    doorBlowCount: 0,
+    doorBlowMax: levelId >= 120 ? 2 : 1,
+    doorBlowAnim: 0,
+    twistWarningText: '',
   };
 }
 
@@ -156,6 +172,9 @@ export function updateGiantEvent(
   const g = state.giantEvent;
   if (!g || state.player.dead) return;
   const p = state.player;
+
+  // Cập nhật các cú bẻ cong vật lý & tương tác thật (Chống copy màu nền!)
+  updateGiantPhysicsTwist(state, g, dt, cb);
 
   // Cập nhật choáng & nút Nhảy chính nhảy khắp màn trong 3.0 giây
   if (g.controlScrambleTimer > 0) {
@@ -511,6 +530,359 @@ export function updateGiantEvent(
         g.phase = 'idle';
         g.timer = g.cycleInterval;
       }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// BẪY BẺ CONG VẬT LÝ & TƯƠNG TÁC THẬT CỦA NGƯỜI KHỔNG LỒ
+// ---------------------------------------------------------------------------
+
+function findSnatchableBridge(state: WorldState): number {
+  const candidates: number[] = [];
+  for (let i = 0; i < state.platforms.length; i++) {
+    const plat = state.platforms[i];
+    if (plat.collapsed || plat.kind === 'invisible' || plat.kind === 'ceiling') continue;
+    // Không bao giờ nhấc sàn xuất phát hoặc sàn đích!
+    if (plat.x < 260) continue;
+    if (plat.x + plat.w > state.goal.x - 16) continue;
+    if (plat.w > 540) continue;
+    candidates.push(i);
+  }
+  if (candidates.length === 0) return -1;
+  // Ưu tiên bệ cầu ở ngay phía trước người chơi
+  const px = state.player.x;
+  let best = candidates[0];
+  let bestDist = Infinity;
+  for (const idx of candidates) {
+    const pl = state.platforms[idx];
+    const center = pl.x + pl.w / 2;
+    const dist = Math.abs(center - (px + 280));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = idx;
+    }
+  }
+  return best;
+}
+
+function updateGiantPhysicsTwist(
+  state: WorldState,
+  g: GiantEventState,
+  dt: number,
+  cb: GiantCallbacks
+): void {
+  const twist = g.physicsTwist;
+  if (!twist) return;
+  const p = state.player;
+  const m = (state.meta = state.meta ?? {});
+
+  // Hoạt ảnh cửa bị thổi dịch chuyển
+  if ((g.doorBlowAnim ?? 0) > 0) {
+    g.doorBlowAnim = Math.max(0, (g.doorBlowAnim ?? 0) - dt * 2.2);
+    const t = 1 - g.doorBlowAnim;
+    const ease = 1 - Math.pow(1 - t, 3);
+    const fx = g.doorBlowFromX ?? state.goal.x;
+    const fy = g.doorBlowFromY ?? state.goal.y;
+    const tx = g.doorBlowToX ?? state.goal.x;
+    const ty = g.doorBlowToY ?? state.goal.y;
+    state.goal.x = fx + (tx - fx) * ease;
+    state.goal.y = fy + (ty - fy) * ease;
+  }
+
+  // 1. NGHIÊNG SÀN 20 ĐỘ
+  if (twist === 'floor_tilt') {
+    if (g.twistActive) {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      const targetDeg = (g.twistDir ?? 1) * 20;
+      m.tiltDeg = (m.tiltDeg ?? 0) + (targetDeg - (m.tiltDeg ?? 0)) * Math.min(1, dt * 5.2);
+      g.twistWarningText = (g.twistDir ?? 1) > 0 ? 'SÀN NGHIÊNG +20°! ↘' : '↙ SÀN NGHIÊNG -20°!';
+      if (g.twistTimer <= 0) {
+        g.twistActive = false;
+        g.twistCooldown = 3.2;
+        g.twistWarningText = '';
+      }
+    } else {
+      m.tiltDeg = (m.tiltDeg ?? 0) * Math.exp(-6 * dt);
+      if (Math.abs(m.tiltDeg) < 0.15) m.tiltDeg = 0;
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 300) {
+        g.twistActive = true;
+        g.twistTimer = 3.1;
+        g.twistDir = (g.twistTriggerCount ?? 0) % 2 === 0 ? -1 : 1;
+        g.twistTriggerCount = (g.twistTriggerCount ?? 0) + 1;
+        state.shakeTrauma = Math.max(state.shakeTrauma, 0.36);
+        audio.playWarpedHorn();
+        state.comicPopup = {
+          text: 'NGHIÊNG SÀN 20°!',
+          x: clamp(p.x + 80, 320, 1580),
+          y: Math.max(250, p.y - 70),
+          timer: 1.4,
+          color: '#FFE169',
+        };
+      }
+    }
+    return;
+  }
+
+  // 2. TRỌNG LỰC MẶT TRĂNG
+  if (twist === 'moon_gravity') {
+    if (g.twistActive) {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      m.moonZeroG = true;
+      g.twistWarningText = 'TRỌNG LỰC MẶT TRĂNG 🌙';
+      // Chặn nhẹ trần để người chơi không bay mất khỏi màn hình
+      if (p.y < 78) {
+        p.y = 78;
+        p.vy = Math.max(p.vy, 90);
+      }
+      if (Math.random() < dt * 8) {
+        cb.spawnBurst(p.x + p.w / 2, p.y + p.h, '#38BDF8', 1);
+      }
+      if (g.twistTimer <= 0) {
+        g.twistActive = false;
+        m.moonZeroG = false;
+        g.twistCooldown = 3.2;
+        g.twistWarningText = '';
+      }
+    } else {
+      m.moonZeroG = false;
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 260) {
+        g.twistActive = true;
+        g.twistTimer = 3.0;
+        g.twistTriggerCount = (g.twistTriggerCount ?? 0) + 1;
+        audio.playJump('ghost_tongue', true);
+        state.comicPopup = {
+          text: 'MẶT TRĂNG! BAY LƠ LỬNG!',
+          x: clamp(p.x + 60, 320, 1580),
+          y: Math.max(240, p.y - 68),
+          timer: 1.4,
+          color: '#38BDF8',
+        };
+      }
+    }
+    return;
+  }
+
+  // 3. TRỌNG LỰC SIÊU NẶNG
+  if (twist === 'heavy_gravity') {
+    if (g.twistActive) {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      m.heavyGravity = true;
+      g.twistWarningText = 'TRỌNG LỰC NẶNG NHƯ CHÌ ⬇️';
+      if (g.twistTimer <= 0) {
+        g.twistActive = false;
+        m.heavyGravity = false;
+        g.twistCooldown = 3.2;
+        g.twistWarningText = '';
+      }
+    } else {
+      m.heavyGravity = false;
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 260) {
+        g.twistActive = true;
+        g.twistTimer = 2.6;
+        g.twistTriggerCount = (g.twistTriggerCount ?? 0) + 1;
+        state.shakeTrauma = Math.max(state.shakeTrauma, 0.34);
+        audio.playBonk();
+        state.comicPopup = {
+          text: 'NẶNG NHƯ CHÌ!',
+          x: clamp(p.x + 60, 320, 1580),
+          y: Math.max(240, p.y - 68),
+          timer: 1.3,
+          color: '#F97316',
+        };
+      }
+    }
+    return;
+  }
+
+  // 4. LẬT NGƯỢC MÀN HÌNH 180° TRONG 3 GIÂY
+  if (twist === 'flip_180') {
+    if (g.twistActive) {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      state.targetCameraFlipDeg = 180;
+      g.twistWarningText = `LẬT NGƯỢC ${Math.max(0, g.twistTimer).toFixed(1)}s`;
+      if (g.twistTimer <= 0) {
+        g.twistActive = false;
+        state.targetCameraFlipDeg = 0;
+        g.twistCooldown = 3.8;
+        g.twistWarningText = '';
+      }
+    } else {
+      state.targetCameraFlipDeg = 0;
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 300) {
+        g.twistActive = true;
+        g.twistTimer = 3.0;
+        g.twistTriggerCount = (g.twistTriggerCount ?? 0) + 1;
+        audio.playWarpedHorn();
+        state.comicPopup = {
+          text: 'LẬT NGƯỢC 180°!',
+          x: clamp(p.x + 40, 320, 1580),
+          y: Math.max(260, p.y - 72),
+          timer: 1.5,
+          color: '#C084FC',
+        };
+      }
+    }
+    return;
+  }
+
+  // 5. ĐẢO NÚT TRÁI ↔ PHẢI TRONG 3 GIÂY
+  if (twist === 'reverse_controls') {
+    if (g.twistActive) {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      state.reversedRun = true;
+      g.twistWarningText = `ĐẢO TRÁI ↔ PHẢI ${Math.max(0, g.twistTimer).toFixed(1)}s`;
+      if (g.twistTimer <= 0) {
+        g.twistActive = false;
+        state.reversedRun = false;
+        g.twistCooldown = 3.6;
+        g.twistWarningText = '';
+      }
+    } else {
+      state.reversedRun = false;
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 320) {
+        g.twistActive = true;
+        g.twistTimer = 3.0;
+        g.twistTriggerCount = (g.twistTriggerCount ?? 0) + 1;
+        audio.playHonk();
+        state.comicPopup = {
+          text: 'ĐẢO NÚT TRÁI ↔ PHẢI!',
+          x: clamp(p.x + 40, 320, 1580),
+          y: Math.max(250, p.y - 72),
+          timer: 1.5,
+          color: '#FF4D5A',
+        };
+      }
+    }
+    return;
+  }
+
+  // 6. BÀN TAY KHỔNG LỒ RÚT/NHẤC CẦU (có báo trước 0.85s, không bao giờ xóa sàn spawn/goal)
+  if (twist === 'giant_snatch_bridge') {
+    const phase = g.snatchPhase ?? 'idle';
+    if (phase === 'idle') {
+      g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+      if (g.twistCooldown <= 0 && p.x > 240) {
+        const idx = findSnatchableBridge(state);
+        if (idx >= 0) {
+          g.snatchPlatIndex = idx;
+          g.snatchBaseY = state.platforms[idx].baseY;
+          g.snatchPhase = 'warn';
+          g.twistTimer = 0.85;
+          g.snatchProgress = 0;
+          g.twistWarningText = 'TAY KHỔNG LỒ RÚT CẦU! ✋';
+          audio.playStrainGrunt();
+          state.comicPopup = {
+            text: 'COI CHỪNG CƯỚP CẦU!',
+            x: clamp(state.platforms[idx].x + state.platforms[idx].w / 2, 320, 1580),
+            y: Math.max(240, state.platforms[idx].y - 120),
+            timer: 1.1,
+            color: '#FFE169',
+          };
+        } else {
+          // Màn sàn liền: tay khổng lồ vung ngang hất nhẹ hài hước
+          g.twistCooldown = 3.0;
+          p.vx -= 280;
+          p.vy = -340;
+          audio.playHonk();
+          state.comicPopup = {
+            text: 'TAY TO HỤT CẦU!',
+            x: clamp(p.x + 80, 320, 1580),
+            y: Math.max(240, p.y - 70),
+            timer: 1.2,
+            color: '#FDBA74',
+          };
+        }
+      }
+    } else if (phase === 'warn') {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      g.snatchProgress = clamp(1 - g.twistTimer / 0.85, 0, 1);
+      if (g.twistTimer <= 0) {
+        g.snatchPhase = 'lift';
+        g.twistTimer = 0.32;
+        audio.playWarpedHorn();
+      }
+    } else if (phase === 'lift') {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      const t = clamp(1 - g.twistTimer / 0.32, 0, 1);
+      const pl = state.platforms[g.snatchPlatIndex ?? -1];
+      if (pl) {
+        pl.y = (g.snatchBaseY ?? pl.baseY) - t * 340;
+        pl.collapsed = t > 0.28; // Cho phép rơi/nhảy qua khe khi cầu bị nhấc cao
+      }
+      if (g.twistTimer <= 0) {
+        g.snatchPhase = 'hold';
+        g.twistTimer = 1.65;
+      }
+    } else if (phase === 'hold') {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      if (g.twistTimer <= 0) {
+        g.snatchPhase = 'return';
+        g.twistTimer = 0.35;
+      }
+    } else if (phase === 'return') {
+      g.twistTimer = (g.twistTimer ?? 0) - dt;
+      const t = clamp(1 - g.twistTimer / 0.35, 0, 1);
+      const pl = state.platforms[g.snatchPlatIndex ?? -1];
+      if (pl) {
+        pl.y = (g.snatchBaseY ?? pl.baseY) - (1 - t) * 340;
+        if (t > 0.72) pl.collapsed = false;
+      }
+      if (g.twistTimer <= 0) {
+        if (pl) {
+          pl.y = g.snatchBaseY ?? pl.baseY;
+          pl.collapsed = false;
+        }
+        g.snatchPhase = 'idle';
+        g.snatchPlatIndex = -1;
+        g.twistCooldown = 3.2;
+        g.twistWarningText = '';
+        state.shakeTrauma = Math.max(state.shakeTrauma, 0.28);
+        audio.playLand();
+      }
+    }
+    return;
+  }
+
+  // 7. NGƯỜI KHỔNG LỒ THỔI BAY CỬA ĐÍCH (giới hạn 1–2 lần, luôn an toàn & tới được)
+  if (twist === 'giant_blow_door') {
+    const blows = g.doorBlowCount ?? 0;
+    const maxBlows = g.doorBlowMax ?? 1;
+    const dist = Math.abs(state.goal.x - p.x);
+    g.twistCooldown = (g.twistCooldown ?? 0) - dt;
+    if (blows < maxBlows && g.twistCooldown <= 0 && dist < 430 && p.x < state.goal.x - 35) {
+      g.doorBlowCount = blows + 1;
+      g.twistCooldown = 1.6;
+      g.doorBlowFromX = state.goal.x;
+      g.doorBlowFromY = state.goal.y;
+      const shiftX = blows === 0 ? -240 : 190;
+      const targetX = clamp(state.goal.baseX + shiftX, 960, 1730);
+      const targetFloorY = getFloorYAt(state, targetX + state.goal.w / 2);
+      const hopUp = blows === 0 ? 110 : 0;
+      g.doorBlowToX = targetX;
+      g.doorBlowToY = clamp(targetFloorY - state.goal.h - hopUp, 480, state.goal.baseY);
+      g.doorBlowAnim = 1.0;
+      g.twistWarningText = 'PHÙ! THỔI BAY CỬA ĐÍCH! 💨';
+      g.squish = 0.65;
+      state.shakeTrauma = Math.max(state.shakeTrauma, 0.35);
+      audio.playDeepBoomFart();
+      audio.playHonk();
+      cb.spawnBurst(g.doorBlowFromX + 50, g.doorBlowFromY + 60, '#E0F2FE', 14);
+      state.comicPopup = {
+        text: blows === 0 ? 'THỔI BAY CỬA! 😂' : 'CỬA LẠI BAY NỮA!',
+        x: clamp(targetX, 340, 1580),
+        y: Math.max(250, g.doorBlowToY - 56),
+        timer: 1.4,
+        color: '#38BDF8',
+      };
+    }
+    if ((g.doorBlowAnim ?? 0) <= 0 && blows >= maxBlows) {
+      g.twistWarningText = '';
     }
   }
 }
@@ -1010,6 +1382,80 @@ export function renderGiantForeground(
       ctx.lineWidth = 3;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // Bàn tay khổng lồ đang thò xuống nhấc cầu (có viền cảnh báo vàng + cánh tay hoạt hình)
+  if (
+    g.physicsTwist === 'giant_snatch_bridge' &&
+    g.snatchPhase &&
+    g.snatchPhase !== 'idle' &&
+    (g.snatchPlatIndex ?? -1) >= 0
+  ) {
+    const pl = state.platforms[g.snatchPlatIndex ?? -1];
+    if (pl) {
+      const cx = pl.x + pl.w / 2;
+      const baseY = g.snatchBaseY ?? pl.baseY;
+      const handY =
+        g.snatchPhase === 'warn'
+          ? baseY - 260 + (g.snatchProgress ?? 0) * 240
+          : pl.y;
+      ctx.save();
+      if (g.snatchPhase === 'warn') {
+        ctx.strokeStyle = '#FFE169';
+        ctx.lineWidth = 6;
+        ctx.setLineDash([12, 8]);
+        ctx.strokeRect(pl.x - 6, baseY - 6, pl.w + 12, pl.h + 12);
+        ctx.setLineDash([]);
+      }
+      // Cánh tay khổng lồ từ trên trời
+      ctx.fillStyle = '#FDBA74';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 6;
+      drawRoundedRect(ctx, cx - 34, handY - 560, 68, 520, 26);
+      ctx.fill();
+      ctx.stroke();
+      // Bàn tay nắm lấy bệ cầu
+      ctx.fillStyle = '#FED7AA';
+      drawRoundedRect(ctx, cx - 68, handY - 46, 136, 54, 24);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Luồng hơi gió hoạt hình khi thổi bay cửa đích
+  if ((g.doorBlowAnim ?? 0) > 0) {
+    ctx.save();
+    const t = 1 - (g.doorBlowAnim ?? 0);
+    const gx = state.goal.x + state.goal.w / 2;
+    const gy = state.goal.y + state.goal.h / 2;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${(1 - t) * 0.9})`;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const oy = (i - 1.5) * 32;
+      ctx.beginPath();
+      ctx.moveTo(gx - 120 - t * 90, gy + oy);
+      ctx.lineTo(gx - 20 - t * 40, gy + oy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Dòng cảnh báo nhỏ gọn khi bẫy vật lý đang kích hoạt
+  if (g.twistWarningText) {
+    ctx.save();
+    const tx = clamp(state.player.x + state.player.w / 2, 340, 1580);
+    const ty = Math.max(135, state.player.y - 108);
+    ctx.font = '800 24px "Baloo 2", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(g.twistWarningText, tx, ty);
+    ctx.fillStyle = '#FFE169';
+    ctx.fillText(g.twistWarningText, tx, ty);
     ctx.restore();
   }
 }

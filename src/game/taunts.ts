@@ -334,3 +334,70 @@ export function pickTaunt(cause: string, seedIndex?: number): string {
   const idx = seedIndex !== undefined ? Math.abs(seedIndex) % pool.length : Math.floor(Math.random() * pool.length);
   return pool[idx];
 }
+
+// ===========================================================================
+// Câu cà khịa thông minh khi qua màn (hiển thị nổi 0.8s rồi tự chuyển màn)
+// ===========================================================================
+
+const CLEAR_FAST_ROASTS: string[] = [
+  '3 giây? Ăn may thôi! 😏',
+  'Vội đi đâu thế, chưa kịp bẫy mà! 😂',
+  'Tốc độ đấy, nhưng mới khởi động thôi!',
+  'Nhanh quá tui chưa kịp bật bẫy luôn! 😤',
+  'Chạy như ma đuổi thế, sợ rồi à? 😆',
+  'Vút một cái xong rồi? Màn sau đừng hòng! 😈',
+  'Bật hack tốc độ à hay tay run quá? 🤣',
+];
+
+const CLEAR_HIGH_DEATH_ROASTS: string[] = [
+  'Chết {X} lần mới qua mà cũng tự hào! 💀',
+  'Trầy trật {X} mạng mới lết tới cửa à? 🤣',
+  'Cuối cùng cũng xong, tốn {X} cái xác!',
+  'Mất {X} mạng cho một màn, đỉnh quá trời! 😂',
+  'Bẫy mỏi tay luôn mới tha sau {X} lần! 💀',
+  '{X} lần nằm đất, cuối cùng cũng lết về đích!',
+  'Tốn đúng {X} kiếp người để mở cái cửa đó! 🤡',
+];
+
+const CLEAR_DEATHLESS_ROASTS: string[] = [
+  'Chưa chết à? Để màn sau tao sửa! 😈',
+  'Khá đấy! Nhưng đừng vội gáy sớm!',
+  'Sống dai phết, qua màn tiếp xem nào!',
+  'Không chết phát nào luôn? Chắc ăn hên! 😏',
+  'Qua gọn gàng thế, màn sau chuẩn bị khóc nha! 🤣',
+  'Tạm tha mạng này, màn kế hết đường chạy!',
+  'Mặt tỉnh bơ thế, để tui tăng độ khó! 🔥',
+];
+
+const CLEAR_NORMAL_ROASTS: string[] = [
+  'Chết có {X} phát thôi à, khá đấy! 😏',
+  'Suýt nữa thì đi tong, hên đấy nhé! 😂',
+  'Qua rồi thì lẹ sang màn sau ăn hành tiếp!',
+  'Vượt qua được rồi à? Tưởng bỏ cuộc cơ! 😆',
+  'Đừng cười vội, bẫy thật còn nằm phía trước! 😈',
+  'Cũng có chút trình đấy, nhưng chưa là gì đâu! 🔥',
+];
+
+let lastStageClearRoast = '';
+
+export function pickStageClearRoast(elapsedSec: number, stageDeaths: number): string {
+  let pool: string[];
+  if (elapsedSec < 4) {
+    pool = CLEAR_FAST_ROASTS;
+  } else if (stageDeaths >= 3) {
+    pool = CLEAR_HIGH_DEATH_ROASTS;
+  } else if (stageDeaths === 0) {
+    pool = CLEAR_DEATHLESS_ROASTS;
+  } else {
+    pool = CLEAR_NORMAL_ROASTS;
+  }
+
+  let candidate = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && candidate === lastStageClearRoast) {
+    const idx = pool.indexOf(candidate);
+    candidate = pool[(idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length];
+  }
+  lastStageClearRoast = candidate;
+  return candidate.replace(/\{X\}/g, String(stageDeaths));
+}
+
