@@ -7,7 +7,7 @@ interface Props {
 const SPLASH_DURATION_MS = 5000;
 const FADE_OUT_MS = 300;
 const POSTER_SRC =
-  '/assets/aistudio/939768208_1723703922816446_4503710806607376335_n_601a3e6a_601a3e6a.webp';
+  '/assets/aistudio/939769340_3442373722639656_5716183607674515301_n_941a0bac.webp';
 
 export function SplashLoadingScreen({ onComplete }: Props) {
   const [progress, setProgress] = useState(1);
@@ -69,23 +69,17 @@ export function SplashLoadingScreen({ onComplete }: Props) {
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Full-bleed attached TRAP ZONE poster artwork — unobstructed center */}
+      {/* Full-bleed clean TRAP ZONE poster artwork — 100% sharp with no gradient overlay */}
       <img
         src={POSTER_SRC}
         alt="TRAP ZONE Splash"
         className="absolute inset-0 h-full w-full object-cover object-center"
       />
 
-      {/* Deep purple bottom mask hiding the poster's baked-in static bar/text while keeping logo & chickens crisp */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#120826_26%,rgba(18,8,38,0.85)_34%,transparent_48%)]"
-      />
-
-      {/* Dynamic progress bar & crisp spoiler-free copy anchored cleanly over the solid #120826 band */}
-      <div className="relative z-10 mb-1 flex w-full max-w-xl flex-col items-center gap-2.5 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:mb-3 sm:gap-3 sm:pb-6">
+      {/* Dynamic progress bar anchored cleanly in the open purple bottom 20% area */}
+      <div className="relative z-10 flex w-full max-w-xl flex-col items-center gap-2.5 px-4 pb-[max(24px,env(safe-area-inset-bottom,24px))] sm:gap-3 sm:pb-8">
         <div className="text-center font-display text-base font-extrabold tracking-wide text-[#FFE169] text-stroke-ink-sm sm:text-2xl">
-          ĐỪNG TIN CÁI GÌ... KỂ CẢ CÁI GAME NÀY! 😈
+          ĐỪNG TIN CÁI GÌ... KỂ CẢ CÁI THANH NÀY! 😈
         </div>
 
         {/* Glowing Gold-Orange 3D Progress Bar */}
