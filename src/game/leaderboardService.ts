@@ -12,6 +12,7 @@ import {
 } from '../firebase';
 import { firebasePushLimiter } from './antiCheat';
 import { sanitizeNickname, validateNickname } from './progression';
+import type { PlayerTitleId } from './shopCatalog';
 import type { CharacterId } from './types';
 
 export { FIREBASE_CONFIG, isFirebaseConfigured };
@@ -27,6 +28,9 @@ export interface LeaderboardEntry {
   bestLevel: number;
   totalDeaths: number;
   selectedChar: CharacterId;
+  totalStars?: number;
+  totalCoins?: number;
+  titleId?: PlayerTitleId;
   updatedAtMs: number;
   isCurrentPlayer?: boolean;
   isCloud?: boolean;
@@ -61,7 +65,20 @@ const VALID_CHARS: CharacterId[] = [
   'zombie_cute',
   'pumpkin_smug',
   'ghost_tongue',
+  'golden_armor_chicken',
+  'spaceship_chicken',
+  'shadow_ninja',
+  'chibi_demon',
+  'mythic_gold_chicken',
+  'mythic_space_car',
+  'festival_dragon',
 ];
+
+const VALID_TITLES: PlayerTitleId[] = ['rookie', 'trap_king', 'speedster', 'rich', 'god'];
+
+function sanitizeTitle(value: unknown): PlayerTitleId | undefined {
+  return VALID_TITLES.includes(value as PlayerTitleId) ? (value as PlayerTitleId) : undefined;
+}
 
 function sanitizeChar(value: unknown): CharacterId {
   return VALID_CHARS.includes(value as CharacterId) ? (value as CharacterId) : 'blob';
@@ -117,6 +134,9 @@ export function readCachedLeaderboard(): LeaderboardEntry[] {
         bestLevel: Math.max(0, Math.min(200, Math.floor(item.bestLevel))),
         totalDeaths: Math.max(0, Math.min(999999, Math.floor(item.totalDeaths))),
         selectedChar: sanitizeChar(item.selectedChar),
+        totalStars: typeof item.totalStars === 'number' ? Math.max(0, Math.min(600, Math.floor(item.totalStars))) : undefined,
+        totalCoins: typeof item.totalCoins === 'number' ? Math.max(0, Math.min(9999999, Math.floor(item.totalCoins))) : undefined,
+        titleId: sanitizeTitle(item.titleId),
         updatedAtMs: typeof item.updatedAtMs === 'number' ? item.updatedAtMs : Date.now(),
         isCloud: Boolean(item.isCloud),
       });
@@ -136,6 +156,9 @@ export function writeCachedLeaderboard(entries: LeaderboardEntry[]): void {
       bestLevel: Math.max(0, Math.min(200, Math.floor(e.bestLevel))),
       totalDeaths: Math.max(0, Math.min(999999, Math.floor(e.totalDeaths))),
       selectedChar: sanitizeChar(e.selectedChar),
+      totalStars: typeof e.totalStars === 'number' ? Math.max(0, Math.min(600, Math.floor(e.totalStars))) : undefined,
+      totalCoins: typeof e.totalCoins === 'number' ? Math.max(0, Math.min(9999999, Math.floor(e.totalCoins))) : undefined,
+      titleId: sanitizeTitle(e.titleId),
       updatedAtMs: e.updatedAtMs || Date.now(),
       isCloud: Boolean(e.isCloud),
     }));
@@ -151,11 +174,18 @@ export function upsertLocalLeaderboardEntry(entry: {
   bestLevel: number;
   totalDeaths: number;
   selectedChar: CharacterId;
+  totalStars?: number;
+  totalCoins?: number;
+  titleId?: PlayerTitleId;
 }): void {
   try {
     const cleanName = sanitizeNickname(entry.nickname) || 'NgườiChơi';
     const cleanLevel = Math.max(0, Math.min(200, Math.floor(entry.bestLevel)));
     const cleanDeaths = Math.max(0, Math.min(999999, Math.floor(entry.totalDeaths)));
+    const cleanStars =
+      typeof entry.totalStars === 'number' ? Math.max(0, Math.min(600, Math.floor(entry.totalStars))) : undefined;
+    const cleanCoins =
+      typeof entry.totalCoins === 'number' ? Math.max(0, Math.min(9999999, Math.floor(entry.totalCoins))) : undefined;
     const current = readCachedLeaderboard();
     const idx = current.findIndex((row) => row.id === entry.id);
     if (idx >= 0) {
@@ -169,6 +199,9 @@ export function upsertLocalLeaderboardEntry(entry: {
         bestLevel: shouldImprove ? cleanLevel : prev.bestLevel,
         totalDeaths: shouldImprove ? cleanDeaths : prev.totalDeaths,
         selectedChar: sanitizeChar(entry.selectedChar),
+        totalStars: cleanStars ?? prev.totalStars,
+        totalCoins: cleanCoins ?? prev.totalCoins,
+        titleId: sanitizeTitle(entry.titleId) ?? prev.titleId,
         updatedAtMs: Date.now(),
       };
     } else {
@@ -178,6 +211,9 @@ export function upsertLocalLeaderboardEntry(entry: {
         bestLevel: cleanLevel,
         totalDeaths: cleanDeaths,
         selectedChar: sanitizeChar(entry.selectedChar),
+        totalStars: cleanStars,
+        totalCoins: cleanCoins,
+        titleId: sanitizeTitle(entry.titleId),
         updatedAtMs: Date.now(),
         isCloud: false,
       });
@@ -271,12 +307,27 @@ export const MOCK_MASTERS: LeaderboardEntry[] = CORE_MOCK_NAMES.map((nickname, i
         : i === 2
           ? 64
           : Math.max(4, Math.floor(20 + bestLevel * 0.72 + (i % 7) * 9));
+  const totalStars = Math.min(bestLevel * 3, Math.max(1, Math.round(bestLevel * (2.2 + (i % 5) * 0.14))));
+  const totalCoins = Math.max(120, Math.round(bestLevel * 18 + (i % 9) * 140));
+  const titleId: PlayerTitleId =
+    bestLevel >= 50 && totalDeaths <= bestLevel * 1.8
+      ? 'god'
+      : totalStars >= 30
+        ? 'speedster'
+        : totalCoins >= 1000
+          ? 'rich'
+          : totalDeaths > 100
+            ? 'trap_king'
+            : 'rookie';
   return {
     id: `m${i + 1}`,
     nickname: sanitizeNickname(nickname) || `CaoThủ${i + 1}`,
     bestLevel,
     totalDeaths,
     selectedChar: VALID_CHARS[i % VALID_CHARS.length],
+    totalStars,
+    totalCoins,
+    titleId,
     updatedAtMs: 1735500000000 - i * 60000,
     isMock: true,
   };
@@ -308,6 +359,9 @@ export function mergeLeaderboardEntries(
     bestLevel: number;
     totalDeaths: number;
     selectedChar: CharacterId;
+    totalStars?: number;
+    totalCoins?: number;
+    titleId?: PlayerTitleId;
   } | null,
   mockEntries: LeaderboardEntry[] = MOCK_MASTERS,
   onlineConnected: boolean = cloudEntries.some((row) => row.isCloud)
@@ -342,6 +396,9 @@ export function mergeLeaderboardEntries(
               ? Math.min(row.totalDeaths, myDeaths)
               : row.totalDeaths,
         selectedChar: localPlayer?.selectedChar ?? row.selectedChar,
+        totalStars: localPlayer?.totalStars ?? row.totalStars,
+        totalCoins: localPlayer?.totalCoins ?? row.totalCoins,
+        titleId: localPlayer?.titleId ?? row.titleId,
         isCurrentPlayer: true,
         isCloud: Boolean(row.isCloud),
       });
@@ -359,6 +416,9 @@ export function mergeLeaderboardEntries(
       bestLevel: Math.max(0, Math.min(200, Math.floor(localPlayer.bestLevel))),
       totalDeaths: Math.max(0, Math.floor(localPlayer.totalDeaths)),
       selectedChar: localPlayer.selectedChar,
+      totalStars: localPlayer.totalStars,
+      totalCoins: localPlayer.totalCoins,
+      titleId: localPlayer.titleId,
       updatedAtMs: Date.now(),
       isCurrentPlayer: true,
       isCloud: false,
@@ -491,6 +551,9 @@ export class LeaderboardService {
               bestLevel: Math.max(0, Math.min(200, Math.floor(rawMaxLevel))),
               totalDeaths: Math.max(0, Math.min(999999, Math.floor(rawDeaths))),
               selectedChar: sanitizeChar(data.selectedChar),
+              totalStars: typeof data.totalStars === 'number' ? Math.max(0, Math.min(600, Math.floor(data.totalStars))) : undefined,
+              totalCoins: typeof data.totalCoins === 'number' ? Math.max(0, Math.min(9999999, Math.floor(data.totalCoins))) : undefined,
+              titleId: sanitizeTitle(data.titleId),
               updatedAtMs: updatedAt,
               isCloud: true,
             });
@@ -522,6 +585,9 @@ export class LeaderboardService {
     bestLevel: number;
     totalDeaths: number;
     selectedChar: CharacterId;
+    totalStars?: number;
+    totalCoins?: number;
+    titleId?: PlayerTitleId;
   }): Promise<PushScoreResult> {
     const cleanName = sanitizeNickname(payload.nickname);
     if (!cleanName) {
@@ -530,6 +596,11 @@ export class LeaderboardService {
     const cleanLevel = Math.max(0, Math.min(200, Math.floor(payload.bestLevel)));
     const cleanDeaths = Math.max(0, Math.min(999999, Math.floor(payload.totalDeaths)));
     const cleanChar = sanitizeChar(payload.selectedChar);
+    const cleanStars =
+      typeof payload.totalStars === 'number' ? Math.max(0, Math.min(600, Math.floor(payload.totalStars))) : 0;
+    const cleanCoins =
+      typeof payload.totalCoins === 'number' ? Math.max(0, Math.min(9999999, Math.floor(payload.totalCoins))) : 0;
+    const cleanTitle: PlayerTitleId = sanitizeTitle(payload.titleId) ?? 'rookie';
     const deviceDocId = getOrCreatePlayerDocId();
 
     upsertLocalLeaderboardEntry({
@@ -538,6 +609,9 @@ export class LeaderboardService {
       bestLevel: cleanLevel,
       totalDeaths: cleanDeaths,
       selectedChar: cleanChar,
+      totalStars: cleanStars,
+      totalCoins: cleanCoins,
+      titleId: cleanTitle,
     });
 
     // Chặn gửi tên/điểm gian lận hoặc spam làm quá tải Firestore
@@ -583,6 +657,9 @@ export class LeaderboardService {
           bestLevel: cleanLevel,
           totalDeaths: cleanDeaths,
           selectedChar: cleanChar,
+          totalStars: cleanStars,
+          totalCoins: cleanCoins,
+          titleId: cleanTitle,
         });
       }
 
@@ -596,6 +673,9 @@ export class LeaderboardService {
               maxLevel: cleanLevel,
               deaths: cleanDeaths,
               selectedChar: cleanChar,
+              totalStars: cleanStars,
+              totalCoins: cleanCoins,
+              titleId: cleanTitle,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             }),
@@ -625,6 +705,9 @@ export class LeaderboardService {
               maxLevel: shouldImprove ? cleanLevel : prevLevel,
               deaths: shouldImprove ? cleanDeaths : prevDeaths,
               selectedChar: cleanChar,
+              totalStars: cleanStars,
+              totalCoins: cleanCoins,
+              titleId: cleanTitle,
               updatedAt: serverTimestamp(),
             }),
             FIREBASE_TIMEOUT_MS,

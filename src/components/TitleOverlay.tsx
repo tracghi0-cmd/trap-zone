@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
   ClipboardList,
+  Coins,
+  Gift,
   Maximize2,
   Minimize2,
   Pencil,
   Play,
   RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  Star,
   Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHARACTERS } from '../game/characters';
+import { CHARACTERS, PREMIUM_CHARACTERS } from '../game/characters';
+import { sumTotalStars } from '../game/shopCatalog';
 import type { CharacterId, GameHudSnapshot } from '../game/types';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -24,6 +30,9 @@ interface Props {
   onOpenProgress: () => void;
   onOpenLeaderboard: () => void;
   onOpenReset: () => void;
+  onOpenShop: () => void;
+  onOpenGacha: () => void;
+  onOpenDaily: () => void;
 }
 
 export function TitleOverlay({
@@ -36,9 +45,19 @@ export function TitleOverlay({
   onOpenProgress,
   onOpenLeaderboard,
   onOpenReset,
+  onOpenShop,
+  onOpenGacha,
+  onOpenDaily,
 }: Props) {
   const hasSavedProgress =
     hud.currentLevel > 1 || hud.unlockedLevel > 1 || hud.bestClearedLevel > 0;
+  const totalStars = sumTotalStars(hud.stageStars);
+  const ownedSkins = hud.ownedSkins ?? [];
+  const visibleCharacters = [
+    ...CHARACTERS,
+    ...PREMIUM_CHARACTERS.filter((c) => ownedSkins.includes(c.id)),
+  ];
+  const dailyBadgeCount = (hud.canClaimDailyLogin ? 1 : 0) + (hud.claimableQuestCount ?? 0);
   const resumeStage = Math.max(1, Math.min(hud.unlockedLevel, hud.currentLevel));
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -64,22 +83,34 @@ export function TitleOverlay({
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 pb-[max(34px,calc(32px+env(safe-area-inset-bottom)))] sm:p-5 sm:pb-10">
       {/* Top Bar: Nickname badge (left) + Utility icons (right) with animated RGB LED borders */}
       <div className={`flex w-full items-start justify-between gap-1.5 sm:gap-2 ${locked ? 'pointer-events-none opacity-65' : ''}`}>
-        <button
-          type="button"
-          disabled={locked}
-          data-testid="title-player-name"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            if (!locked) onOpenRename();
-          }}
-          aria-label="Đổi biệt danh người chơi"
-          className="rgb-led-btn pointer-events-auto flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#fffdf7] sm:h-11 sm:px-3.5 sm:text-sm"
-        >
-          <span className="max-w-[96px] truncate font-display text-sm sm:max-w-[130px] sm:text-base">
-            {hud.playerName || 'Đặt tên'}
-          </span>
-          <Pencil className="h-3 w-3 text-[#64748b] sm:h-3.5 sm:w-3.5" />
-        </button>
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            disabled={locked}
+            data-testid="title-player-name"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (!locked) onOpenRename();
+            }}
+            aria-label="Đổi biệt danh người chơi"
+            className="rgb-led-btn flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#fffdf7] sm:h-11 sm:px-3.5 sm:text-sm"
+          >
+            <span className="max-w-[88px] truncate font-display text-sm sm:max-w-[130px] sm:text-base">
+              {hud.playerName || 'Đặt tên'}
+            </span>
+            <Pencil className="h-3 w-3 text-[#64748b] sm:h-3.5 sm:w-3.5" />
+          </button>
+
+          <div className="rgb-led-card flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold tabular-nums text-[#162231] [--card-bg:#FEF08A] sm:h-11 sm:px-3 sm:text-sm">
+            <Coins className="h-3.5 w-3.5 text-[#B45309] sm:h-4 sm:w-4" />
+            <span>{(hud.coins ?? 0).toLocaleString('vi-VN')}</span>
+          </div>
+
+          <div className="rgb-led-card flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold tabular-nums text-[#162231] [--card-bg:#E0F2FE] sm:h-11 sm:px-3 sm:text-sm">
+            <Star className="h-3.5 w-3.5 fill-[#FACC15] text-[#B45309] sm:h-4 sm:w-4" />
+            <span>{totalStars}</span>
+          </div>
+        </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           <button
@@ -208,14 +239,14 @@ export function TitleOverlay({
         {/* 11-Character Selector Strip with animated RGB LED neon border */}
         <div className="rgb-led-card w-full max-w-[820px] rounded-2xl p-2.5 [--card-bg:#fffdf7] sm:p-3">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] font-bold text-[#334155] sm:text-xs">
-            <span>Chọn nhân vật tấu hài ({CHARACTERS.length} chibi)</span>
+            <span>Chọn nhân vật tấu hài ({visibleCharacters.length} chibi)</span>
             <span className="tabular-nums text-[#64748b]">
               Đã chết {hud.deaths} lần
               {hud.bestClearedLevel > 0 ? ` · Kỷ lục: Màn ${hud.bestClearedLevel}` : ''}
             </span>
           </div>
-          <div className={`grid max-h-[34vh] grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 sm:max-h-none sm:grid-cols-6 sm:gap-2 ${locked ? 'pointer-events-none opacity-65' : ''}`}>
-            {CHARACTERS.map((char) => {
+          <div className={`grid max-h-[28vh] grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 sm:max-h-[210px] sm:grid-cols-6 sm:gap-2 ${locked ? 'pointer-events-none opacity-65' : ''}`}>
+            {visibleCharacters.map((char) => {
               const selected = hud.selectedChar === char.id;
               return (
                 <button
@@ -242,6 +273,53 @@ export function TitleOverlay({
               );
             })}
           </div>
+        </div>
+
+        {/* Economy RGB LED Action Bar: Shop / Gacha / Daily Rewards */}
+        <div className={`flex flex-wrap items-center justify-center gap-2 ${locked ? 'pointer-events-none opacity-60' : ''}`}>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (!locked) onOpenShop();
+            }}
+            className="rgb-led-btn flex items-center gap-1.5 rounded-2xl px-3.5 py-2 font-display text-sm font-extrabold text-[#162231] [--btn-bg:#FFE169] sm:px-5 sm:text-base"
+          >
+            <ShoppingBag className="h-4 w-4 text-[#B45309]" />
+            <span>🛒 CỬA HÀNG</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={locked}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (!locked) onOpenGacha();
+            }}
+            className="rgb-led-btn flex items-center gap-1.5 rounded-2xl px-3.5 py-2 font-display text-sm font-extrabold text-white [--btn-bg:#EC4899] sm:px-5 sm:text-base"
+          >
+            <Sparkles className="h-4 w-4 text-[#FEF08A]" />
+            <span>🎰 VÒNG QUAY</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={locked}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (!locked) onOpenDaily();
+            }}
+            className="rgb-led-btn relative flex items-center gap-1.5 rounded-2xl px-3.5 py-2 font-display text-sm font-extrabold text-white [--btn-bg:#8B5CF6] sm:px-5 sm:text-base"
+          >
+            <Gift className="h-4 w-4 text-[#FEF08A]" />
+            <span>🎁 QUÀ &amp; NV</span>
+            {dailyBadgeCount > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#162231] bg-[#EF4444] px-1 text-[10px] font-black text-white">
+                {dailyBadgeCount}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Primary CTA + Reset & Shuffle Action */}

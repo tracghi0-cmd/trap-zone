@@ -88,8 +88,77 @@ export const CHARACTERS: CharacterDef[] = [
     accent: '#E0F2FE',
     secondary: '#F472B6',
     soundType: 'ghost_tongue',
+    rarity: 'free',
   },
 ];
+
+export const PREMIUM_CHARACTERS: CharacterDef[] = [
+  {
+    id: 'golden_armor_chicken',
+    name: 'Gà Hoàng Kim Giáp Vàng',
+    tagline: 'VIP · Giáp vàng rực rỡ',
+    accent: '#FACC15',
+    secondary: '#FEF08A',
+    soundType: 'chicken',
+    rarity: 'vip',
+  },
+  {
+    id: 'spaceship_chicken',
+    name: 'Gà Phi Thuyền Vũ Trụ',
+    tagline: 'VIP · Đĩa bay neon',
+    accent: '#38BDF8',
+    secondary: '#C084FC',
+    soundType: 'supercar_chicken',
+    rarity: 'vip',
+  },
+  {
+    id: 'shadow_ninja',
+    name: 'Ninja Bóng Đêm',
+    tagline: 'VIP · Khăn choàng đỏ',
+    accent: '#1E293B',
+    secondary: '#EF4444',
+    soundType: 'uncle',
+    rarity: 'vip',
+  },
+  {
+    id: 'chibi_demon',
+    name: 'Quỷ Vương Chibi',
+    tagline: 'VIP · Lửa tím bá đạo',
+    accent: '#A855F7',
+    secondary: '#FACC15',
+    soundType: 'pumpkin_smug',
+    rarity: 'vip',
+  },
+  {
+    id: 'mythic_gold_chicken',
+    name: 'Gà Vàng Hoàng Kim',
+    tagline: 'Thần Thoại · Vòng Quay',
+    accent: '#FDE047',
+    secondary: '#F97316',
+    soundType: 'white_chicken',
+    rarity: 'mythic',
+  },
+  {
+    id: 'mythic_space_car',
+    name: 'Siêu Xe Vũ Trụ',
+    tagline: 'Thần Thoại · Vòng Quay',
+    accent: '#EC4899',
+    secondary: '#38BDF8',
+    soundType: 'supercar_chicken',
+    rarity: 'mythic',
+  },
+  {
+    id: 'festival_dragon',
+    name: 'Rồng Lửa Lễ Hội',
+    tagline: 'Sự Kiện · Ngày 7',
+    accent: '#F97316',
+    secondary: '#FDE047',
+    soundType: 'zombie_cute',
+    rarity: 'event',
+  },
+];
+
+export const ALL_CHARACTER_DEFS: CharacterDef[] = [...CHARACTERS, ...PREMIUM_CHARACTERS];
 
 export interface DrawCharacterOpts {
   x: number; // center bottom x
@@ -185,6 +254,34 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, id: CharacterId, op
       break;
     case 'ghost_tongue':
       drawGhostTongue(ctx, s, legSwing, time, expression, airTime);
+      break;
+    case 'golden_armor_chicken':
+      drawAuraRing(ctx, s, time, '#FACC15');
+      drawGoldenArmorChicken(ctx, s, legSwing, time, expression, airTime);
+      break;
+    case 'spaceship_chicken':
+      drawAuraRing(ctx, s, time, '#38BDF8');
+      drawSpaceshipChicken(ctx, s, time, expression);
+      break;
+    case 'shadow_ninja':
+      drawAuraRing(ctx, s, time, '#EF4444');
+      drawShadowNinja(ctx, s, legSwing, time, expression);
+      break;
+    case 'chibi_demon':
+      drawAuraRing(ctx, s, time, '#A855F7');
+      drawChibiDemon(ctx, s, legSwing, time, expression);
+      break;
+    case 'mythic_gold_chicken':
+      drawAuraRing(ctx, s, time, '#FDE047', 1.2);
+      drawMythicGoldChicken(ctx, s, legSwing, time, expression, airTime);
+      break;
+    case 'mythic_space_car':
+      drawAuraRing(ctx, s, time, '#EC4899', 1.25);
+      drawMythicSpaceCar(ctx, s, time, expression, carColorPhase);
+      break;
+    case 'festival_dragon':
+      drawAuraRing(ctx, s, time, '#FB923C', 1.15);
+      drawFestivalDragon(ctx, s, legSwing, time, expression);
       break;
   }
 
@@ -1280,4 +1377,280 @@ function drawGhostTongue(
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+}
+
+function drawAuraRing(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  time: number,
+  color: string,
+  power = 1
+): void {
+  ctx.save();
+  const pulse = 0.72 + Math.sin(time * 7) * 0.22;
+  const g = ctx.createRadialGradient(0, -38 * s, 10 * s, 0, -38 * s, 46 * s * power);
+  g.addColorStop(0, color + '55');
+  g.addColorStop(1, color + '00');
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, -38 * s, 46 * s * power, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGoldenArmorChicken(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  expr: DrawCharacterOpts['expression'],
+  airTime: number
+): void {
+  drawChicken(ctx, s, legSwing, time, expr, airTime);
+  // Golden chestplate & knight crown
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.roundRect(-20 * s, -44 * s, 40 * s, 26 * s, 10 * s);
+  ctx.fill();
+  ctx.stroke();
+  // Floating royal crown
+  ctx.beginPath();
+  ctx.moveTo(-16 * s, -74 * s);
+  ctx.lineTo(-18 * s, -94 * s);
+  ctx.lineTo(-6 * s, -82 * s);
+  ctx.lineTo(0, -98 * s);
+  ctx.lineTo(6 * s, -82 * s);
+  ctx.lineTo(18 * s, -94 * s);
+  ctx.lineTo(16 * s, -74 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawSpaceshipChicken(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  time: number,
+  expr: DrawCharacterOpts['expression']
+): void {
+  const hover = Math.sin(time * 9) * 3.5 * s;
+  ctx.save();
+  ctx.translate(0, hover);
+  // Glass cockpit dome
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.7)';
+  ctx.beginPath();
+  ctx.arc(0, -40 * s, 24 * s, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Cute pilot chicken inside
+  ctx.fillStyle = '#FFFDF7';
+  ctx.beginPath();
+  ctx.arc(0, -44 * s, 14 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawGoofyEyes(ctx, s * 0.72, -5, -46, 5, -46, 5.2, 5.2, expr);
+  // Glowing saucer hull
+  ctx.fillStyle = '#38BDF8';
+  ctx.beginPath();
+  ctx.ellipse(0, -24 * s, 34 * s, 13 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Neon thruster pods
+  ctx.fillStyle = '#C084FC';
+  ctx.beginPath();
+  ctx.arc(-18 * s, -22 * s, 4.5 * s, 0, Math.PI * 2);
+  ctx.arc(0, -18 * s, 5 * s, 0, Math.PI * 2);
+  ctx.arc(18 * s, -22 * s, 4.5 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawShadowNinja(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  _expr: DrawCharacterOpts['expression']
+): void {
+  // Flowing crimson scarf
+  const wave = Math.sin(time * 16) * 6 * s;
+  ctx.fillStyle = '#EF4444';
+  ctx.beginPath();
+  ctx.moveTo(-10 * s, -48 * s);
+  ctx.quadraticCurveTo(-34 * s, (-52 + wave) * s, -46 * s, (-34 + wave) * s);
+  ctx.lineTo(-40 * s, (-24 + wave) * s);
+  ctx.quadraticCurveTo(-24 * s, (-40 + wave) * s, -6 * s, -40 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Legs
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.ellipse(-9 * s, (-10 + legSwing * 8) * s, 7 * s, 11 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(9 * s, (-10 - legSwing * 8) * s, 7 * s, 11 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Ninja hood body
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.roundRect(-22 * s, -68 * s, 44 * s, 52 * s, 18 * s);
+  ctx.fill();
+  ctx.stroke();
+  // Headband
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(-22 * s, -58 * s, 44 * s, 9 * s);
+  // Fierce glowing eyes
+  ctx.fillStyle = '#FEF08A';
+  ctx.beginPath();
+  ctx.ellipse(-8 * s, -44 * s, 5 * s, 3.2 * s, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(9 * s, -44 * s, 5 * s, 3.2 * s, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawChibiDemon(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  _expr: DrawCharacterOpts['expression']
+): void {
+  // Bat wings
+  const flap = Math.sin(time * 14) * 6 * s;
+  ctx.fillStyle = '#581C87';
+  ctx.beginPath();
+  ctx.moveTo(-18 * s, -40 * s);
+  ctx.lineTo(-42 * s, (-60 + flap) * s);
+  ctx.lineTo(-30 * s, -28 * s);
+  ctx.closePath();
+  ctx.moveTo(18 * s, -40 * s);
+  ctx.lineTo(42 * s, (-60 + flap) * s);
+  ctx.lineTo(30 * s, -28 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Legs
+  ctx.fillStyle = '#7E22CE';
+  ctx.beginPath();
+  ctx.ellipse(-9 * s, (-9 + legSwing * 7) * s, 7 * s, 10 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(9 * s, (-9 - legSwing * 7) * s, 7 * s, 10 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Body
+  ctx.fillStyle = '#9333EA';
+  ctx.beginPath();
+  ctx.roundRect(-24 * s, -68 * s, 48 * s, 54 * s, 20 * s);
+  ctx.fill();
+  ctx.stroke();
+  // Golden horns
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.moveTo(-14 * s, -64 * s);
+  ctx.lineTo(-24 * s, -90 * s);
+  ctx.lineTo(-2 * s, -68 * s);
+  ctx.closePath();
+  ctx.moveTo(14 * s, -64 * s);
+  ctx.lineTo(24 * s, -90 * s);
+  ctx.lineTo(2 * s, -68 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Cheeky glowing grin
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.arc(-8 * s, -46 * s, 5 * s, 0, Math.PI * 2);
+  ctx.arc(9 * s, -46 * s, 5 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FDE047';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.arc(0, -34 * s, 11 * s, 0.2, Math.PI - 0.2);
+  ctx.stroke();
+}
+
+function drawMythicGoldChicken(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  expr: DrawCharacterOpts['expression'],
+  airTime: number
+): void {
+  drawGoldenArmorChicken(ctx, s, legSwing, time, expr, airTime);
+  // Shimmering diamond halo above crown
+  ctx.save();
+  ctx.strokeStyle = '#FEF08A';
+  ctx.lineWidth = 4 * s;
+  ctx.beginPath();
+  ctx.ellipse(0, -104 * s + Math.sin(time * 8) * 3 * s, 22 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMythicSpaceCar(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  time: number,
+  expr: DrawCharacterOpts['expression'],
+  carColorPhase: number
+): void {
+  drawSupercarChicken(ctx, s, 0, time, expr, 0.2, carColorPhase);
+  // Cosmic star ring hovering behind supercar
+  ctx.save();
+  ctx.strokeStyle = time % 1 > 0.5 ? '#EC4899' : '#38BDF8';
+  ctx.lineWidth = 4 * s;
+  ctx.beginPath();
+  ctx.ellipse(0, -24 * s, 44 * s, 14 * s, -0.15, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFestivalDragon(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  expr: DrawCharacterOpts['expression']
+): void {
+  // Mini flame tail
+  const flick = Math.sin(time * 20) * 4 * s;
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.arc(-32 * s, (-24 + flick) * s, 9 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Legs
+  ctx.fillStyle = '#EA580C';
+  ctx.beginPath();
+  ctx.ellipse(-10 * s, (-9 + legSwing * 7) * s, 8 * s, 10 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(10 * s, (-9 - legSwing * 7) * s, 8 * s, 10 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Cute round dragon body
+  ctx.fillStyle = '#F97316';
+  ctx.beginPath();
+  ctx.roundRect(-26 * s, -68 * s, 52 * s, 56 * s, 22 * s);
+  ctx.fill();
+  ctx.stroke();
+  // Golden belly scales
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.ellipse(2 * s, -30 * s, 15 * s, 17 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Festive golden antlers
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.moveTo(-12 * s, -66 * s);
+  ctx.lineTo(-22 * s, -88 * s);
+  ctx.lineTo(-4 * s, -68 * s);
+  ctx.moveTo(12 * s, -66 * s);
+  ctx.lineTo(22 * s, -88 * s);
+  ctx.lineTo(4 * s, -68 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  drawGoofyEyes(ctx, s, -9, -50, 9, -50, 6.2, 6.2, expr);
 }

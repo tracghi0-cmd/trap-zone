@@ -34,8 +34,19 @@ service cloud.firestore {
         'supercar_chicken',
         'zombie_cute',
         'pumpkin_smug',
-        'ghost_tongue'
+        'ghost_tongue',
+        'golden_armor_chicken',
+        'spaceship_chicken',
+        'shadow_ninja',
+        'chibi_demon',
+        'mythic_gold_chicken',
+        'mythic_space_car',
+        'festival_dragon'
       ];
+    }
+
+    function isValidTitle(t) {
+      return t in ['rookie', 'trap_king', 'speedster', 'rich', 'god'];
     }
 
     function matchesOwner(entryId, data) {
@@ -59,6 +70,9 @@ service cloud.firestore {
           'maxLevel',
           'deaths',
           'selectedChar',
+          'totalStars',
+          'totalCoins',
+          'titleId',
           'createdAt',
           'updatedAt'
         ])
@@ -75,6 +89,9 @@ service cloud.firestore {
         && data.deaths <= 999999
         && data.selectedChar is string
         && isValidChar(data.selectedChar)
+        && (!('totalStars' in data) || (data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 600))
+        && (!('totalCoins' in data) || (data.totalCoins is int && data.totalCoins >= 0 && data.totalCoins <= 9999999))
+        && (!('titleId' in data) || (data.titleId is string && isValidTitle(data.titleId)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -102,6 +119,9 @@ service cloud.firestore {
           'maxLevel',
           'deaths',
           'selectedChar',
+          'totalStars',
+          'totalCoins',
+          'titleId',
           'updatedAt'
         ]);
 

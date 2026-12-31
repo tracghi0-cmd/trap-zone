@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowUp,
   ClipboardList,
+  Coins,
   Home,
   Lightbulb,
   Lock,
@@ -20,6 +21,7 @@ import {
 import { getHintButtonState, LOCKED_HINT_TAUNT } from '../game/difficulty';
 import { isGiantLevel } from '../game/giantComedy';
 import { getLevelHint } from '../game/hints';
+import type { PowerUpId } from '../game/shopCatalog';
 import type { GameHudSnapshot } from '../game/types';
 import { UiTrollOverlay } from './UiTrollOverlay';
 
@@ -47,6 +49,7 @@ interface Props {
   onOpenProgress: () => void;
   onOpenLeaderboard: () => void;
   onOpenReset: () => void;
+  onUsePowerUp: (id: PowerUpId) => void;
 }
 
 export function GameHud({
@@ -73,6 +76,7 @@ export function GameHud({
   onOpenProgress,
   onOpenLeaderboard,
   onOpenReset,
+  onUsePowerUp,
 }: Props) {
   const giantStage = isGiantLevel(hud.actualLevelId ?? hud.levelId);
   const hintState = getHintButtonState(giantStage ? 'extreme' : hud.difficulty, hud.stageDeaths);
@@ -106,18 +110,39 @@ export function GameHud({
                 </div>
               </div>
             )}
+
+            <div
+              className="rgb-led-card flex items-center gap-1 rounded-xl px-2.5 py-1.5 sm:gap-1.5 sm:rounded-2xl sm:px-3.5 sm:py-2"
+              style={{ ['--card-bg' as string]: '#FEF08A' }}
+              aria-label={`Số Xu: ${hud.coins ?? 0}`}
+            >
+              <Coins className="h-[18px] w-[18px] shrink-0 text-[#B45309] sm:h-5 sm:w-5 md:h-6 md:w-6" />
+              <div className="font-display text-[15px] font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl md:text-[24px]">
+                {(hud.coins ?? 0).toLocaleString('vi-VN')}
+              </div>
+            </div>
           </div>
 
-          {winCombo >= 2 && (
-            <div
-              data-testid="hud-combo-badge"
-              className="rgb-led-btn flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 font-display text-xs font-extrabold tracking-wide text-[#fef08a] sm:px-3 sm:py-1 sm:text-sm"
-              style={{ ['--btn-bg' as string]: '#3b0764' }}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#facc15]" />
-              <span className="whitespace-nowrap">COMBO x{winCombo}</span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hud.feverActive && (
+              <div
+                className="rgb-led-btn flex shrink-0 animate-pulse items-center gap-1 rounded-xl px-2.5 py-1 font-display text-xs font-extrabold tracking-wide text-[#FEF08A] sm:px-3 sm:text-sm"
+                style={{ ['--btn-bg' as string]: '#EA580C' }}
+              >
+                <span>🔥 FEVER x2 XU</span>
+              </div>
+            )}
+            {winCombo >= 2 && (
+              <div
+                data-testid="hud-combo-badge"
+                className="rgb-led-btn flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 font-display text-xs font-extrabold tracking-wide text-[#fef08a] sm:px-3 sm:py-1 sm:text-sm"
+                style={{ ['--btn-bg' as string]: '#3b0764' }}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#facc15]" />
+                <span className="whitespace-nowrap">COMBO x{winCombo}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Row 2 (mobile) / Right cluster (desktop): 7 evenly spaced RGB LED utility buttons at 1.35x */}
@@ -341,6 +366,13 @@ export function GameHud({
         </button>
       )}
 
+      {/* Milestone Treasure Stage Celebration Banner (every 10 stages) */}
+      {hud.phase === 'playing' && hud.milestoneBannerActive && (
+        <div className="pointer-events-none fixed left-1/2 top-24 z-20 -translate-x-1/2 animate-bounce rounded-2xl border-[3px] border-[#162231] bg-gradient-to-r from-[#FDE047] via-[#FB923C] to-[#FDE047] px-5 py-2 text-center font-display text-base font-black text-[#162231] shadow-[0_5px_0_#162231] sm:text-2xl">
+          🎉 SỰ KIỆN MÀN MỐC: SĂN KHO BÁU!
+        </div>
+      )}
+
       {/* Stage 10 Firework Dodge Countdown */}
       {hud.phase === 'playing' && hud.fireworkDodgeSec > 0 && (
         <div className="mx-auto mt-14 rounded-2xl border-[3px] border-[#162231] bg-[#FF4D5A] px-5 py-2 font-display text-2xl font-extrabold text-white shadow-[0_5px_0_#162231]">
@@ -397,6 +429,61 @@ export function GameHud({
             </button>
           )}
         </div>
+
+        {/* Quick-Activate Consumable Power-Up Bar (Shield / Magnet / Triple Jump) */}
+        {hud.phase === 'playing' && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {(
+              [
+                {
+                  id: 'shield' as PowerUpId,
+                  emoji: '🛡️',
+                  active: Boolean(hud.shieldActive),
+                  activeLabel: 'BẬT',
+                  count: hud.powerups?.shield ?? 0,
+                  bg: '#BAE6FD',
+                },
+                {
+                  id: 'magnet' as PowerUpId,
+                  emoji: '🧲',
+                  active: (hud.magnetTimer ?? 0) > 0,
+                  activeLabel: `${Math.ceil(hud.magnetTimer ?? 0)}s`,
+                  count: hud.powerups?.magnet ?? 0,
+                  bg: '#FECACA',
+                },
+                {
+                  id: 'triple_jump' as PowerUpId,
+                  emoji: '🪶',
+                  active: Boolean(hud.tripleJumpActive),
+                  activeLabel: 'x3',
+                  count: hud.powerups?.triple_jump ?? 0,
+                  bg: '#FEF08A',
+                },
+              ]
+            ).map((pu) => (
+              <button
+                key={pu.id}
+                type="button"
+                tabIndex={-1}
+                disabled={!pu.active && pu.count <= 0}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onUsePowerUp(pu.id);
+                }}
+                aria-label={`Dùng ${pu.id}`}
+                style={{ ['--btn-bg' as string]: pu.active ? pu.bg : '#fffdf7' }}
+                className={`rgb-led-btn relative flex h-11 w-11 items-center justify-center rounded-xl text-xl transition-transform active:scale-95 disabled:opacity-45 sm:h-12 sm:w-12 ${
+                  pu.active ? 'ring-2 ring-[#FDE047]' : ''
+                }`}
+              >
+                <span>{pu.emoji}</span>
+                <span className="absolute -bottom-1 -right-1 rounded-full border border-[#162231] bg-[#162231] px-1 text-[9px] font-black leading-tight text-white">
+                  {pu.active ? pu.activeLabel : pu.count}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="pointer-events-auto lg:hidden">
           <button
@@ -462,17 +549,31 @@ export function GameHud({
         </div>
       )}
 
-      {/* STAGE CLEAR FLOATING ROAST (0.8s, no popup box, auto-advances!) */}
+      {/* STAGE CLEAR FLOATING ROAST + 1-3 STARS SPEED RATING */}
       {hud.phase === 'stageclear' && (
         <div
           key={`roast-${hud.levelId}`}
           role="status"
           aria-live="polite"
-          className="animate-roast-burst pointer-events-none fixed left-1/2 top-1/2 z-30 w-[min(92vw,680px)] px-4 text-center"
+          className="animate-roast-burst pointer-events-none fixed left-1/2 top-1/2 z-30 flex w-[min(92vw,680px)] flex-col items-center gap-1.5 px-4 text-center"
         >
+          {(hud.lastClearStars ?? 0) > 0 && (
+            <div className="flex items-center gap-1 text-4xl drop-shadow-[0_4px_0_#162231] sm:text-5xl">
+              {[1, 2, 3].map((st) => (
+                <span key={st} className={st <= (hud.lastClearStars ?? 0) ? 'opacity-100' : 'opacity-25 grayscale'}>
+                  ⭐
+                </span>
+              ))}
+            </div>
+          )}
           <div className="font-display text-3xl font-black leading-tight tracking-wide text-[#FFE169] text-stroke-ink-lg sm:text-5xl">
             {hud.clearRoastText || 'Khá đấy! Qua màn tiếp xem nào! 😈'}
           </div>
+          {(hud.stageCoinsEarned ?? 0) > 0 && (
+            <div className="inline-flex items-center gap-1 rounded-full border-2 border-[#162231] bg-[#FEF08A] px-3 py-0.5 font-display text-sm font-extrabold text-[#162231]">
+              <span>+{hud.stageCoinsEarned} Xu</span>
+            </div>
+          )}
         </div>
       )}
 

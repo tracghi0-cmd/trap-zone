@@ -287,17 +287,44 @@ export function drawBiomeCelestial(
   ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
   ctx.fill();
 
-  if (biome.id === 'morning' || biome.id === 'sunset') {
+  if (biome.id === 'morning' || biome.id === 'sunset' || biome.id === 'snow') {
+    // Rotating halo rays
     ctx.save();
-    ctx.rotate(time * 0.07);
+    ctx.rotate(time * 0.06);
     ctx.fillStyle =
-      biome.id === 'morning' ? 'rgba(255, 255, 255, 0.16)' : 'rgba(254, 240, 138, 0.14)';
+      biome.id === 'morning'
+        ? 'rgba(255, 255, 255, 0.16)'
+        : biome.id === 'sunset'
+          ? 'rgba(254, 240, 138, 0.15)'
+          : 'rgba(255, 255, 255, 0.12)';
     for (let i = 0; i < 8; i++) {
       ctx.rotate(Math.PI / 4);
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(-32, -420);
-      ctx.lineTo(32, -420);
+      ctx.lineTo(-36, -480);
+      ctx.lineTo(36, -480);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Soft sweeping volumetric God Rays slanting across the landscape
+    ctx.save();
+    for (let r = 0; r < 3; r++) {
+      const sway = Math.sin(time * 0.4 + r * 1.9) * 55;
+      const beamX = -220 - r * 310 + sway;
+      const beamGrad = ctx.createLinearGradient(0, 0, beamX, 980);
+      beamGrad.addColorStop(
+        0,
+        biome.id === 'sunset' ? 'rgba(254, 215, 170, 0.20)' : 'rgba(255, 255, 255, 0.17)'
+      );
+      beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-40 + r * 28, 0);
+      ctx.lineTo(50 + r * 28, 0);
+      ctx.lineTo(beamX + 260, 1020);
+      ctx.lineTo(beamX - 40, 1020);
       ctx.closePath();
       ctx.fill();
     }
@@ -345,23 +372,138 @@ export function drawBiomeCelestial(
 }
 
 /**
+ * Layer 2 (Midground Parallax 2.5D): misty mountain ruins, ancient arches,
+ * slowly rotating wooden windmills, and shimmering distant waterfalls.
+ */
+export function drawMidgroundLandmarks25D(
+  ctx: CanvasRenderingContext2D,
+  biome: BiomeSpec,
+  cameraX: number,
+  time: number
+): void {
+  const parallaxX = cameraX * 0.2;
+  ctx.save();
+
+  // Tile repeating chill landmark clusters smoothly across the full 2.5x scrolling world
+  const period = 1600;
+  const startCluster = Math.floor((parallaxX - 600) / period) - 1;
+  const endCluster = Math.ceil((parallaxX + WORLD_W + 600) / period) + 1;
+
+  for (let c = startCluster; c <= endCluster; c++) {
+    const baseScreenX = c * period - parallaxX;
+
+    // 1. Misty Ancient Ruins / Temple Spire Silhouette
+    const rx = baseScreenX + 260;
+    const ry = 800;
+    ctx.fillStyle = biome.hillFar;
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(rx - 90, ry);
+    ctx.lineTo(rx - 78, ry - 150);
+    ctx.lineTo(rx - 40, ry - 195);
+    ctx.lineTo(rx + 40, ry - 195);
+    ctx.lineTo(rx + 78, ry - 150);
+    ctx.lineTo(rx + 90, ry);
+    ctx.closePath();
+    ctx.fill();
+    // Broken columns
+    ctx.fillRect(rx - 140, ry - 110, 26, 110);
+    ctx.fillRect(rx + 114, ry - 82, 26, 82);
+    // Warm glowing arch doorway in ruins
+    ctx.fillStyle = biome.crystalGlow;
+    ctx.globalAlpha = 0.52 + Math.sin(time * 2 + c) * 0.12;
+    ctx.beginPath();
+    ctx.arc(rx, ry - 70, 28, Math.PI, 0);
+    ctx.lineTo(rx + 28, ry);
+    ctx.lineTo(rx - 28, ry);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Shimmering Distant Waterfall down misty cliff
+    const wx = baseScreenX + 860;
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = biome.hillMid;
+    ctx.beginPath();
+    ctx.roundRect(wx - 90, 560, 180, 320, [36, 36, 0, 0]);
+    ctx.fill();
+    const wfGrad = ctx.createLinearGradient(0, 585, 0, 880);
+    wfGrad.addColorStop(0, biome.id === 'volcano' ? '#FB923C' : '#BAE6FD');
+    wfGrad.addColorStop(1, biome.id === 'volcano' ? '#EA580C' : '#38BDF8');
+    ctx.fillStyle = wfGrad;
+    ctx.globalAlpha = 0.62;
+    ctx.fillRect(wx - 28, 585, 56, 295);
+    // Falling water sheen streaks
+    ctx.fillStyle = 'rgba(255,255,255,0.58)';
+    for (let s = 0; s < 4; s++) {
+      const sy = 590 + (((time * 180 + s * 78) % 270));
+      ctx.fillRect(wx - 20 + s * 12, sy, 4, 28);
+    }
+    // Mist puff at waterfall base
+    const mistR = 38 + Math.sin(time * 3 + c) * 8;
+    ctx.fillStyle = biome.id === 'volcano' ? 'rgba(251,146,60,0.28)' : 'rgba(255,255,255,0.42)';
+    ctx.beginPath();
+    ctx.arc(wx, 856, mistR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Slowly Rotating 2.5D Windmill
+    const mx = baseScreenX + 1340;
+    const my = 795;
+    ctx.globalAlpha = 0.68;
+    ctx.fillStyle = biome.hillNear;
+    ctx.beginPath();
+    ctx.moveTo(mx - 34, my);
+    ctx.lineTo(mx - 18, my - 135);
+    ctx.lineTo(mx + 18, my - 135);
+    ctx.lineTo(mx + 34, my);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing cozy window
+    ctx.fillStyle = '#FEF08A';
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.arc(mx, my - 88, 7, 0, Math.PI * 2);
+    ctx.fill();
+    // Rotating sails
+    ctx.save();
+    ctx.translate(mx, my - 122);
+    ctx.rotate(time * 0.65 + c * 1.1);
+    ctx.strokeStyle = biome.hillNear;
+    ctx.fillStyle = 'rgba(255,253,247,0.46)';
+    ctx.lineWidth = 4;
+    for (let b = 0; b < 4; b++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -82);
+      ctx.stroke();
+      ctx.fillRect(3, -78, 16, 52);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Rich 2.5D Dragon Boy (Ngọc Rồng Online)-style underground cross-section.
- * Fills 100% of the lower screen behind the mobile buttons while leaving recessed dark chasms under pits.
+ * Spans the full 2.5x scrolling world cleanly with zero edge cutoffs.
  */
 export function drawUndergroundStrata25D(
   ctx: CanvasRenderingContext2D,
   biome: BiomeSpec,
   platforms: Platform[],
   time: number,
-  displayStage: number
+  displayStage: number,
+  worldMinX = 0,
+  worldMaxX = WORLD_W
 ): void {
   const seed = displayStage * 13.37;
   // Start tightly below the main floor deck (y = 820) and extend far beyond bottom of any portrait phone
   const topY = 820;
   const bottomY = WORLD_H + 2600;
   const totalH = bottomY - topY;
-  const leftX = -600;
-  const rightX = WORLD_W + 600;
+  const leftX = worldMinX - 800;
+  const rightX = worldMaxX + 800;
   const spanW = rightX - leftX;
 
   ctx.save();
@@ -434,14 +576,15 @@ export function drawUndergroundStrata25D(
   }
   ctx.globalAlpha = 1;
 
-  // 3. Recessed ancient cavern pockets with hanging stalactites
-  const caverns = [
-    { x: 260, y: 1090, rx: 148, ry: 74 },
-    { x: 960, y: 1125, rx: 196, ry: 82 },
-    { x: 1620, y: 1070, rx: 142, ry: 68 },
-  ];
-  for (let i = 0; i < caverns.length; i++) {
-    const cv = caverns[i];
+  // 3. Recessed ancient cavern pockets with hanging stalactites across full 2.5x world
+  for (let cx = Math.floor(leftX / 760) * 760 + 260; cx < rightX; cx += 760) {
+    const i = Math.abs(Math.round(cx / 760));
+    const cv = {
+      x: cx,
+      y: 1090 + (i % 3) * 28,
+      rx: 142 + (i % 2) * 44,
+      ry: 68 + (i % 2) * 14,
+    };
     ctx.fillStyle = biome.cavernDark;
     ctx.strokeStyle = biome.strataLine;
     ctx.lineWidth = 5;
@@ -450,14 +593,12 @@ export function drawUndergroundStrata25D(
     ctx.fill();
     ctx.stroke();
 
-    // Subtle rim lighting inside cave arch
     ctx.strokeStyle = biome.crystalGlow;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.ellipse(cv.x, cv.y + 8, cv.rx - 10, cv.ry - 10, 0, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
 
-    // Stalactites hanging from cave ceiling
     ctx.fillStyle = biome.rockDeep;
     for (let s = -2; s <= 2; s++) {
       const sx = cv.x + s * (cv.rx * 0.3);
@@ -508,11 +649,11 @@ export function drawUndergroundStrata25D(
   drawFossilRibcage(ctx, 680 + (seeded01(seed + 2) * 90 - 45), 1140, biome.strataLine);
   drawFossilSkull(ctx, 1340 + (seeded01(seed + 5) * 80 - 40), 1165, biome.strataLine);
 
-  // 6. Hanging underground tree roots descending beneath solid ground edges
+  // 6. Hanging underground tree roots across full world width
   ctx.strokeStyle = biome.rootColor;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 16; i++) {
-    const rx = 60 + i * 118 + (seeded01(seed + i * 4.1) * 40 - 20);
+  for (let rx = leftX + 120; rx < rightX - 120; rx += 165) {
+    const i = Math.abs(Math.round(rx / 165));
     const len = 70 + seeded01(seed + i * 8.3) * 110;
     ctx.lineWidth = 6 + seeded01(seed + i * 2.2) * 5;
     ctx.beginPath();
@@ -526,7 +667,6 @@ export function drawUndergroundStrata25D(
       875 + len
     );
     ctx.stroke();
-    // Secondary branch twig
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(rx + 6, 875 + len * 0.55);
@@ -534,9 +674,9 @@ export function drawUndergroundStrata25D(
     ctx.stroke();
   }
 
-  // 7. Embedded pebbles & faceted earth boulders for crisp 2.5D depth
-  for (let i = 0; i < 34; i++) {
-    const px = seeded01(seed + i * 19.3) * (WORLD_W - 60) + 30;
+  // 7. Embedded pebbles & faceted earth boulders
+  for (let i = 0; i < 64; i++) {
+    const px = leftX + seeded01(seed + i * 19.3) * spanW;
     const py = 900 + seeded01(seed + i * 11.7) * 460;
     const rw = 14 + seeded01(seed + i * 5.9) * 24;
     const rh = rw * (0.58 + seeded01(seed + i * 3.3) * 0.2);
@@ -551,21 +691,14 @@ export function drawUndergroundStrata25D(
   }
   ctx.globalAlpha = 1;
 
-  // 8. Glowing crystal veins & sparkling ore gems
-  const crystalPositions = [
-    { x: 185, y: 1015, s: 1.05, ang: -0.25 },
-    { x: 430, y: 1185, s: 0.9, ang: 0.2 },
-    { x: 825, y: 1035, s: 1.15, ang: -0.1 },
-    { x: 1090, y: 1210, s: 1.0, ang: 0.3 },
-    { x: 1520, y: 1005, s: 1.1, ang: -0.35 },
-    { x: 1755, y: 1190, s: 0.95, ang: 0.18 },
-    { x: 640, y: 1320, s: 0.85, ang: -0.15 },
-    { x: 1280, y: 1345, s: 0.9, ang: 0.25 },
-  ];
-  for (let i = 0; i < crystalPositions.length; i++) {
-    const cr = crystalPositions[i];
+  // 8. Glowing crystal veins & sparkling ore gems tiling across full 2.5x underground
+  for (let cx = Math.floor(leftX / 340) * 340 + 140; cx < rightX; cx += 340) {
+    const i = Math.abs(Math.round(cx / 340));
+    const cy = 1005 + (i % 3) * 105;
+    const sc = 0.88 + seeded01(seed + i * 4.7) * 0.3;
+    const ang = (seeded01(seed + i * 7.1) - 0.5) * 0.65;
     const pulse = 0.65 + 0.35 * Math.sin(time * 2.6 + i * 1.4);
-    drawCrystalCluster(ctx, cr.x, cr.y, cr.s, cr.ang, biome, pulse);
+    drawCrystalCluster(ctx, cx, cy, sc, ang, biome, pulse);
   }
 
   // 9. Flowing glowing magma veins underneath in Volcano biome!
@@ -891,6 +1024,20 @@ export function drawBiomeWeatherParticles(
       ctx.quadraticCurveTo(bx + span * 0.4, by - 6, bx + span, by - flap);
       ctx.stroke();
     }
+
+    // Sunlit floating atmospheric dust motes for chill depth
+    const moteCount = isCompact ? 12 : 22;
+    for (let i = 0; i < moteCount; i++) {
+      const mx = ((seeded01(i * 13.7 + 4) * cw + Math.sin(time * 0.6 + i) * 32) % cw + cw) % cw;
+      const my = ((seeded01(i * 8.9 + 2) * ch * 0.78 - time * (10 + (i % 4) * 5)) % (ch * 0.78) + ch * 0.78) % (ch * 0.78);
+      const glow = 0.22 + 0.45 * Math.abs(Math.sin(time * 1.6 + i * 2.3));
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = biome.id === 'sunset' ? '#FEF08A' : '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(mx, my, isCompact ? 1.9 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
     // Golden autumn leaves drifting diagonally in sunset biome
     if (biome.id === 'sunset') {

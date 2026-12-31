@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DailyModal } from './components/DailyModal';
+import { GachaModal } from './components/GachaModal';
 import { GameHud } from './components/GameHud';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LedMarqueeBanner } from './components/LedMarqueeBanner';
 import { NicknameModal } from './components/NicknameModal';
 import { ProgressGridModal } from './components/ProgressGridModal';
 import { ResetConfirmModal } from './components/ResetConfirmModal';
+import { ShopModal } from './components/ShopModal';
 import { SplashLoadingScreen } from './components/SplashLoadingScreen';
 import { TitleOverlay } from './components/TitleOverlay';
 import {
@@ -21,6 +24,11 @@ import {
   readCachedLeaderboard,
   type LeaderboardEntry,
 } from './game/leaderboardService';
+import {
+  resolvePlayerTitle,
+  sumTotalStars,
+  type PlayerTitleId,
+} from './game/shopCatalog';
 import type { GameHudSnapshot } from './game/types';
 
 const INITIAL_HUD: GameHudSnapshot = {
@@ -71,6 +79,9 @@ export default function App() {
   const [resetOpen, setResetOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [gachaOpen, setGachaOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
   const [shuffleToast, setShuffleToast] = useState(false);
   const [securityLocked, setSecurityLocked] = useState(false);
   const [antiCheatToast, setAntiCheatToast] = useState<string | null>(null);
@@ -93,7 +104,15 @@ export default function App() {
   const needsFirstNickname = splashDone && booted && !hud.playerName && !isAutostartUrl;
   const nicknameModalOpen = needsFirstNickname || renameOpen;
   const anyBlockingModal =
-    securityLocked || nicknameModalOpen || progressOpen || resetOpen || leaderboardOpen || hintOpen;
+    securityLocked ||
+    nicknameModalOpen ||
+    progressOpen ||
+    resetOpen ||
+    leaderboardOpen ||
+    hintOpen ||
+    shopOpen ||
+    gachaOpen ||
+    dailyOpen;
 
   // Hydrate silent anonymous auth & leaderboard safely on mount (5s timeout, never blocks UI)
   useEffect(() => {
@@ -160,6 +179,9 @@ export default function App() {
     bestLevel: number;
     totalDeaths: number;
     selectedChar: GameHudSnapshot['selectedChar'];
+    totalStars?: number;
+    totalCoins?: number;
+    titleId?: PlayerTitleId;
   }) => {
     if (!payload.nickname) return;
     try {
@@ -184,11 +206,22 @@ export default function App() {
       if (cancelled) return;
       if (user) setAuthUser(user);
     });
+    const myStars = sumTotalStars(hud.stageStars);
+    const myCoins = hud.coins ?? 0;
+    const myTitle = resolvePlayerTitle({
+      bestLevel: hud.bestClearedLevel,
+      totalDeaths: hud.bestDeathsForRecord,
+      totalStars: myStars,
+      totalCoins: myCoins,
+    });
     void syncScoreToCloud({
       nickname: hud.playerName,
       bestLevel: hud.bestClearedLevel,
       totalDeaths: hud.bestDeathsForRecord,
       selectedChar: hud.selectedChar,
+      totalStars: myStars,
+      totalCoins: myCoins,
+      titleId: myTitle,
     });
     return () => {
       cancelled = true;
@@ -254,11 +287,22 @@ export default function App() {
         (latestSave) => {
           // Ghi trực tiếp lên Firestore NGAY khi nhập biệt danh xong (kể cả màn 0) và mỗi khi qua màn
           if (latestSave.playerName) {
+            const totalStars = sumTotalStars(latestSave.stageStars);
+            const totalCoins = latestSave.coins ?? 0;
+            const titleId = resolvePlayerTitle({
+              bestLevel: latestSave.bestClearedLevel,
+              totalDeaths: latestSave.bestDeathsForRecord,
+              totalStars,
+              totalCoins,
+            });
             void syncScoreToCloud({
               nickname: latestSave.playerName,
               bestLevel: latestSave.bestClearedLevel,
               totalDeaths: latestSave.bestDeathsForRecord,
               selectedChar: latestSave.selectedChar,
+              totalStars,
+              totalCoins,
+              titleId,
             });
           }
         },
@@ -280,6 +324,19 @@ export default function App() {
     };
   }, []);
 
+  const myTotalStars = useMemo(() => sumTotalStars(hud.stageStars), [hud.stageStars]);
+  const myTotalCoins = hud.coins ?? 0;
+  const myTitleId = useMemo(
+    () =>
+      resolvePlayerTitle({
+        bestLevel: hud.bestClearedLevel,
+        totalDeaths: hud.bestDeathsForRecord,
+        totalStars: myTotalStars,
+        totalCoins: myTotalCoins,
+      }),
+    [hud.bestClearedLevel, hud.bestDeathsForRecord, myTotalStars, myTotalCoins]
+  );
+
   const leaderboardData = useMemo(
     () =>
       mergeLeaderboardEntries(
@@ -291,6 +348,9 @@ export default function App() {
               bestLevel: hud.bestClearedLevel,
               totalDeaths: hud.bestDeathsForRecord,
               selectedChar: hud.selectedChar,
+              totalStars: myTotalStars,
+              totalCoins: myTotalCoins,
+              titleId: myTitleId,
             }
           : null,
         undefined,
@@ -304,6 +364,9 @@ export default function App() {
       hud.bestClearedLevel,
       hud.bestDeathsForRecord,
       hud.selectedChar,
+      myTotalStars,
+      myTotalCoins,
+      myTitleId,
     ]
   );
 
@@ -337,6 +400,9 @@ export default function App() {
           onOpenProgress={() => setProgressOpen(true)}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenReset={() => setResetOpen(true)}
+          onOpenShop={() => setShopOpen(true)}
+          onOpenGacha={() => setGachaOpen(true)}
+          onOpenDaily={() => setDailyOpen(true)}
         />
       ) : (
         <GameHud
@@ -369,6 +435,7 @@ export default function App() {
           onOpenProgress={() => setProgressOpen(true)}
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenReset={() => setResetOpen(true)}
+          onUsePowerUp={(id) => engineRef.current?.activatePowerUp(id)}
         />
       )}
 
@@ -412,6 +479,7 @@ export default function App() {
         unlockedLevel={hud.unlockedLevel}
         currentLevel={hud.currentLevel}
         shuffleCount={hud.shuffleCount}
+        stageStars={hud.stageStars}
         onSelectStage={(stageNum) => {
           setProgressOpen(false);
           engineRef.current?.startGame(stageNum);
@@ -441,6 +509,37 @@ export default function App() {
           setRenameOpen(true);
         }}
         onClose={() => setLeaderboardOpen(false)}
+      />
+
+      {/* Shop Modal (VIP Skins, Power-Ups, Kill FX & Trails) */}
+      <ShopModal
+        open={shopOpen}
+        hud={hud}
+        onBuySkin={(id) => engineRef.current?.buySkin(id) ?? false}
+        onSelectChar={(id) => engineRef.current?.selectCharacter(id)}
+        onBuyPowerUp={(id) => engineRef.current?.buyPowerUp(id) ?? false}
+        onBuyKillEffect={(id) => engineRef.current?.buyKillEffect(id) ?? false}
+        onEquipKillEffect={(id) => engineRef.current?.equipKillEffect(id)}
+        onBuyTrail={(id) => engineRef.current?.buyTrail(id) ?? false}
+        onEquipTrail={(id) => engineRef.current?.equipTrail(id)}
+        onClose={() => setShopOpen(false)}
+      />
+
+      {/* Gacha Lucky Wheel Modal (exclusive Mythic skins) */}
+      <GachaModal
+        open={gachaOpen}
+        hud={hud}
+        onSpin={(count) => engineRef.current?.spinGacha(count) ?? null}
+        onClose={() => setGachaOpen(false)}
+      />
+
+      {/* 7-Day Daily Login & 3 Daily Quests Modal */}
+      <DailyModal
+        open={dailyOpen}
+        hud={hud}
+        onClaimDailyLogin={() => engineRef.current?.claimDailyLogin() ?? { ok: false }}
+        onClaimQuest={(id) => engineRef.current?.claimDailyQuest(id) ?? false}
+        onClose={() => setDailyOpen(false)}
       />
 
       <LedMarqueeBanner active={splashDone} />

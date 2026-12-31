@@ -15,7 +15,14 @@ export type CharacterId =
   | 'supercar_chicken'
   | 'zombie_cute'
   | 'pumpkin_smug'
-  | 'ghost_tongue';
+  | 'ghost_tongue'
+  | 'golden_armor_chicken'
+  | 'spaceship_chicken'
+  | 'shadow_ninja'
+  | 'chibi_demon'
+  | 'mythic_gold_chicken'
+  | 'mythic_space_car'
+  | 'festival_dragon';
 
 export type GamePhase = 'title' | 'playing' | 'paused' | 'dead' | 'stageclear' | 'victory';
 
@@ -39,6 +46,7 @@ export interface CharacterDef {
     | 'zombie_cute'
     | 'pumpkin_smug'
     | 'ghost_tongue';
+  rarity?: 'free' | 'vip' | 'mythic' | 'event';
 }
 
 export interface Rect {
@@ -91,7 +99,31 @@ export interface Coin extends Rect {
   id: string;
   collected: boolean;
   trollInflate?: boolean;
+  isDiamond?: boolean;
+  value?: number;
   bobPhase: number;
+}
+
+export interface CheckpointFlag {
+  x: number;
+  y: number;
+  activated: boolean;
+  wavePhase: number;
+}
+
+export interface StreetLamp {
+  x: number;
+  y: number;
+  kind: 'lamp' | 'torch';
+  height?: number;
+}
+
+export interface ActiveKillEffectVfx {
+  kind: 'roast_chicken' | 'troll_fireworks' | 'vip_tombstone' | 'soul_ghost';
+  x: number;
+  y: number;
+  timer: number;
+  maxTimer: number;
 }
 
 export interface SignBoard {
@@ -388,6 +420,18 @@ export interface WorldState {
   meta?: TrollMetaState;
   /** Group 2: Người Khổng Lồ Tấu Hài & Bẫy Mùi Hương */
   giantEvent?: GiantEventState;
+  /** 2.5x expanded map features: checkpoint, street lamps, milestone treasure event, active power-ups & VFX */
+  checkpoint?: CheckpointFlag | null;
+  streetLamps?: StreetLamp[];
+  isMilestoneStage?: boolean;
+  milestoneBannerTimer?: number;
+  shieldActive?: boolean;
+  shieldInvulnTimer?: number;
+  magnetTimer?: number;
+  tripleJumpActive?: boolean;
+  feverActive?: boolean;
+  stageCoinsEarned?: number;
+  activeKillVfx?: ActiveKillEffectVfx | null;
 }
 
 export type GiantVariant = 'uncle_beer' | 'baby_diaper' | 'belly_runner' | 'fart_statue';
@@ -723,4 +767,39 @@ export interface GameHudSnapshot {
   slowMoActive?: boolean;
   clearRoastText?: string;
   uiTroll?: UiTrollSnapshot;
+  /** Economy, stars, inventory, quests, Fever Mode & cosmetics */
+  coins?: number;
+  stageCoinsEarned?: number;
+  totalStars?: number;
+  stageStars?: Record<number, number>;
+  lastClearStars?: 0 | 1 | 2 | 3;
+  lastStageCoins?: number;
+  ownedSkins?: CharacterId[];
+  ownedKillEffects?: string[];
+  ownedTrails?: string[];
+  equippedKillEffect?: string;
+  equippedTrail?: string;
+  powerups?: { shield: number; magnet: number; triple_jump: number };
+  shieldActive?: boolean;
+  magnetSec?: number;
+  magnetTimer?: number;
+  tripleJumpActive?: boolean;
+  feverActive?: boolean;
+  isMilestoneStage?: boolean;
+  milestoneBannerSec?: number;
+  milestoneBannerActive?: boolean;
+  dailyLogin?: { streak: number; lastClaimDate: string };
+  dailyLoginStreak?: number;
+  dailyLoginClaimedToday?: boolean;
+  canClaimDailyLogin?: boolean;
+  claimableQuestCount?: number;
+  dailyQuests?: {
+    date: string;
+    coinsCollected: number;
+    stagesCleared: number;
+    deathsTaken: number;
+    claimed: string[];
+  };
+  gachaSpins?: number;
+  checkpointReached?: boolean;
 }

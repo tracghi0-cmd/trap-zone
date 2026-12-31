@@ -4,6 +4,13 @@ import {
   buildInterleavedLevelOrder,
   type TrapGroup6,
 } from './levelVariety';
+import {
+  ALL_CHARACTER_IDS,
+  getTodayDateKey,
+  type KillEffectId,
+  type PowerUpId,
+  type TrailEffectId,
+} from './shopCatalog';
 import type { CharacterId } from './types';
 
 export const TOTAL_LEVELS = 200;
@@ -59,20 +66,40 @@ export interface PersistedSave {
   shuffleCount: number;
   /** Optional anti-tamper signature for local progression integrity. */
   sig?: string;
+  /** Persistent economy, cosmetics, power-ups, stars & daily quests */
+  coins: number;
+  ownedSkins: CharacterId[];
+  ownedKillEffects: KillEffectId[];
+  ownedTrails: TrailEffectId[];
+  equippedKillEffect: KillEffectId;
+  equippedTrail: TrailEffectId;
+  powerups: Record<PowerUpId, number>;
+  stageStars: Record<number, number>;
+  dailyLogin: { streak: number; lastClaimDate: string };
+  dailyQuests: {
+    date: string;
+    coinsCollected: number;
+    stagesCleared: number;
+    deathsTaken: number;
+    claimed: string[];
+  };
+  gachaSpins: number;
 }
 
-const VALID_CHARS = new Set<CharacterId>([
-  'blob',
-  'duck',
-  'potato',
-  'uncle',
-  'poop',
-  'chicken',
-  'white_chicken',
-  'supercar_chicken',
-  'zombie_cute',
-  'pumpkin_smug',
-  'ghost_tongue',
+const VALID_CHARS = new Set<CharacterId>(ALL_CHARACTER_IDS);
+const VALID_KILL_FX = new Set<KillEffectId>([
+  'default',
+  'roast_chicken',
+  'troll_fireworks',
+  'vip_tombstone',
+  'soul_ghost',
+]);
+const VALID_TRAILS = new Set<TrailEffectId>([
+  'default',
+  'smoke_puff',
+  'flame_trail',
+  'rainbow_neon',
+  'star_dust',
 ]);
 
 export function createDefaultLevelOrder(count = TOTAL_LEVELS): number[] {
@@ -215,6 +242,23 @@ export function createDefaultSave(count = TOTAL_LEVELS): PersistedSave {
     clearedLevels: [],
     muted: false,
     shuffleCount: 0,
+    coins: 120,
+    ownedSkins: [],
+    ownedKillEffects: ['default'],
+    ownedTrails: ['default'],
+    equippedKillEffect: 'default',
+    equippedTrail: 'default',
+    powerups: { shield: 1, magnet: 1, triple_jump: 0 },
+    stageStars: {},
+    dailyLogin: { streak: 0, lastClaimDate: '' },
+    dailyQuests: {
+      date: getTodayDateKey(),
+      coinsCollected: 0,
+      stagesCleared: 0,
+      deathsTaken: 0,
+      claimed: [],
+    },
+    gachaSpins: 0,
   };
 }
 
@@ -266,6 +310,76 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
   }
   const clearedLevels = Array.from(clearedSet).sort((a, b) => a - b);
 
+  const today = getTodayDateKey();
+  const ownedSkinsRaw = Array.isArray(p.ownedSkins) ? p.ownedSkins : [];
+  const ownedSkins = Array.from(
+    new Set(ownedSkinsRaw.filter((x): x is CharacterId => typeof x === 'string' && VALID_CHARS.has(x as CharacterId)))
+  );
+  const ownedFxRaw = Array.isArray(p.ownedKillEffects) ? p.ownedKillEffects : [];
+  const ownedKillEffects = Array.from(
+    new Set<KillEffectId>([
+      'default',
+      ...ownedFxRaw.filter((x): x is KillEffectId => typeof x === 'string' && VALID_KILL_FX.has(x as KillEffectId)),
+    ])
+  );
+  const ownedTrailsRaw = Array.isArray(p.ownedTrails) ? p.ownedTrails : [];
+  const ownedTrails = Array.from(
+    new Set<TrailEffectId>([
+      'default',
+      ...ownedTrailsRaw.filter((x): x is TrailEffectId => typeof x === 'string' && VALID_TRAILS.has(x as TrailEffectId)),
+    ])
+  );
+  const equippedKillEffect =
+    typeof p.equippedKillEffect === 'string' &&
+    VALID_KILL_FX.has(p.equippedKillEffect as KillEffectId) &&
+    ownedKillEffects.includes(p.equippedKillEffect as KillEffectId)
+      ? (p.equippedKillEffect as KillEffectId)
+      : 'default';
+  const equippedTrail =
+    typeof p.equippedTrail === 'string' &&
+    VALID_TRAILS.has(p.equippedTrail as TrailEffectId) &&
+    ownedTrails.includes(p.equippedTrail as TrailEffectId)
+      ? (p.equippedTrail as TrailEffectId)
+      : 'default';
+  const rawPow = (p.powerups && typeof p.powerups === 'object' ? p.powerups : {}) as Record<string, unknown>;
+  const powerups: Record<PowerUpId, number> = {
+    shield: clampInt(rawPow.shield, 0, 999, 1),
+    magnet: clampInt(rawPow.magnet, 0, 999, 1),
+    triple_jump: clampInt(rawPow.triple_jump, 0, 999, 0),
+  };
+  const rawStars = (p.stageStars && typeof p.stageStars === 'object' ? p.stageStars : {}) as Record<string, unknown>;
+  const stageStars: Record<number, number> = {};
+  for (const [k, v] of Object.entries(rawStars)) {
+    const sk = Number(k);
+    if (Number.isInteger(sk) && sk >= 1 && sk <= count && typeof v === 'number' && Number.isFinite(v)) {
+      stageStars[sk] = Math.max(1, Math.min(3, Math.floor(v)));
+    }
+  }
+  const rawLogin = (p.dailyLogin && typeof p.dailyLogin === 'object' ? p.dailyLogin : {}) as Record<string, unknown>;
+  const dailyLogin = {
+    streak: clampInt(rawLogin.streak, 0, 7, 0),
+    lastClaimDate: typeof rawLogin.lastClaimDate === 'string' ? rawLogin.lastClaimDate : '',
+  };
+  const rawQ = (p.dailyQuests && typeof p.dailyQuests === 'object' ? p.dailyQuests : {}) as Record<string, unknown>;
+  const sameDay = rawQ.date === today;
+  const dailyQuests = sameDay
+    ? {
+        date: today,
+        coinsCollected: clampInt(rawQ.coinsCollected, 0, 999999, 0),
+        stagesCleared: clampInt(rawQ.stagesCleared, 0, 9999, 0),
+        deathsTaken: clampInt(rawQ.deathsTaken, 0, 999999, 0),
+        claimed: Array.isArray(rawQ.claimed)
+          ? rawQ.claimed.filter((x): x is string => typeof x === 'string')
+          : [],
+      }
+    : {
+        date: today,
+        coinsCollected: 0,
+        stagesCleared: 0,
+        deathsTaken: 0,
+        claimed: [],
+      };
+
   return {
     playerName,
     selectedChar,
@@ -278,6 +392,17 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
     clearedLevels,
     muted: Boolean(p.muted),
     shuffleCount: rawShuffleCount,
+    coins: clampInt(p.coins, 0, 9999999, 120),
+    ownedSkins,
+    ownedKillEffects,
+    ownedTrails,
+    equippedKillEffect,
+    equippedTrail,
+    powerups,
+    stageStars,
+    dailyLogin,
+    dailyQuests,
+    gachaSpins: clampInt(p.gachaSpins, 0, 999999, 0),
     ...(typeof p.sig === 'string' ? { sig: p.sig } : {}),
   };
 }

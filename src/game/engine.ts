@@ -12,6 +12,7 @@ import {
 } from './biomes';
 import { createGiantEvent, updateGiantEvent } from './giantComedy';
 import { getLevelById, LEVELS } from './levels';
+import { expandWorldMap25x } from './mapExpander';
 import {
   AIR_CONTROL,
   aabbOverlap,
@@ -38,6 +39,24 @@ import {
   type PersistedSave,
 } from './progression';
 import { renderGameWorld } from './renderer';
+import {
+  computeStageStars,
+  DAILY_LOGIN_REWARDS,
+  DAILY_QUEST_DEFS,
+  DEFAULT_FREE_CHARS,
+  GACHA_SPIN_COST,
+  GACHA_TEN_COST,
+  getTodayDateKey,
+  KILL_EFFECTS,
+  POWER_UPS,
+  rollGachaSlice,
+  SHOP_SKINS,
+  TRAIL_EFFECTS,
+  type GachaSlice,
+  type KillEffectId,
+  type PowerUpId,
+  type TrailEffectId,
+} from './shopCatalog';
 import { pickStageClearRoast, pickTaunt } from './taunts';
 import { checkEntityHazardCollisions, getTrapModule } from './trapLibrary';
 import type {
@@ -126,6 +145,10 @@ export class TrollPlatformerEngine {
   private pendingStageClear = false;
   private clearRoastText = '';
   private stageClearAutoTimer = 0;
+  private checkpointStageReached = 0;
+  private lastClearStars: 0 | 1 | 2 | 3 = 0;
+  private lastStageCoins = 0;
+  private feverNextStage = false;
 
   private input: InputSnapshot = {
     jumpJustPressed: false,
@@ -194,7 +217,7 @@ export class TrollPlatformerEngine {
       });
     }
 
-    this.state = this.createWorld(this.getActualLevel());
+    this.state = this.createWorld(this.getActualLevel(), true);
     this.handleResize();
     this.bindEvents();
     this.syncBodyState();
@@ -223,7 +246,7 @@ export class TrollPlatformerEngine {
     return getActualLevelId(this.save.levelOrder, displayStage);
   }
 
-  private createWorld(levelId: number): WorldState {
+  private createWorld(levelId: number, isTitleMode = false): WorldState {
     const spec = getLevelById(levelId);
     const player: Player = {
       x: spec.spawnX,
@@ -330,12 +353,42 @@ export class TrollPlatformerEngine {
       reversedRun: false,
       comicPopup: null,
       giantEvent: createGiantEvent(spec.id),
+      checkpoint: null,
+      streetLamps: [],
+      isMilestoneStage: false,
+      milestoneBannerTimer: 0,
+      shieldActive: this.feverNextStage && !isTitleMode,
+      shieldInvulnTimer: 0,
+      magnetTimer: 0,
+      tripleJumpActive: false,
+      feverActive: this.feverNextStage && !isTitleMode,
+      stageCoinsEarned: 0,
+      activeKillVfx: null,
     };
 
     spec.setup(world);
     const trap = getTrapModule(spec.trapId);
     trap.onInit?.(world);
+    expandWorldMap25x(
+      world,
+      this.levelId,
+      !isTitleMode && this.checkpointStageReached === this.levelId,
+      isTitleMode
+    );
     return world;
+  }
+
+  private ensureTodayQuests(): void {
+    const today = getTodayDateKey();
+    if (this.save.dailyQuests.date !== today) {
+      this.save.dailyQuests = {
+        date: today,
+        coinsCollected: 0,
+        stagesCleared: 0,
+        deathsTaken: 0,
+        claimed: [],
+      };
+    }
   }
 
   private bindEvents(): void {
@@ -530,6 +583,9 @@ export class TrollPlatformerEngine {
   }
 
   public selectCharacter(id: CharacterId): void {
+    if (!DEFAULT_FREE_CHARS.includes(id) && !this.save.ownedSkins.includes(id)) {
+      return;
+    }
     audio.unlock();
     this.save.selectedChar = id;
     saveProgress(this.save);
@@ -538,26 +594,244 @@ export class TrollPlatformerEngine {
     this.emitHud();
   }
 
+  public buySkin(id: CharacterId): boolean {
+    const item = SHOP_SKINS.find((s) => s.id === id && s.shopSold);
+    if (!item) return false;
+    if (this.save.ownedSkins.includes(id)) {
+      this.selectCharacter(id);
+      return true;
+    }
+    if (this.save.coins < item.price) return false;
+    this.save.coins -= item.price;
+    this.save.ownedSkins.push(id);
+    this.save.selectedChar = id;
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return true;
+  }
+
+  public buyPowerUp(id: PowerUpId): boolean {
+    const item = POWER_UPS.find((p) => p.id === id);
+    if (!item || this.save.coins < item.price) return false;
+    this.save.coins -= item.price;
+    this.save.powerups[id] = (this.save.powerups[id] ?? 0) + 1;
+    saveProgress(this.save);
+    audio.playCoin();
+    this.emitHud();
+    return true;
+  }
+
+  public activatePowerUp(id: PowerUpId): boolean {
+    if (this.phase !== 'playing') return false;
+    const owned = this.save.powerups[id] ?? 0;
+    if (owned <= 0) return false;
+    if (id === 'shield' && this.state.shieldActive) return false;
+    if (id === 'triple_jump' && this.state.tripleJumpActive) return false;
+
+    this.save.powerups[id] = owned - 1;
+    if (id === 'shield') {
+      this.state.shieldActive = true;
+      this.state.comicPopup = {
+        text: '🛡️ KHIÊN CHỐNG BẪY!',
+        x: this.state.player.x + 28,
+        y: this.state.player.y - 44,
+        timer: 1.4,
+        color: '#38BDF8',
+      };
+    } else if (id === 'magnet') {
+      this.state.magnetTimer = 15;
+      this.state.comicPopup = {
+        text: '🧲 NAM CHÂM 15 GIÂY!',
+        x: this.state.player.x + 28,
+        y: this.state.player.y - 44,
+        timer: 1.4,
+        color: '#FB7185',
+      };
+    } else if (id === 'triple_jump') {
+      this.state.tripleJumpActive = true;
+      this.state.player.maxJumps = 3;
+      this.state.player.jumpsLeft = Math.max(this.state.player.jumpsLeft, 3);
+      this.state.comicPopup = {
+        text: '🪶 NHẢY 3 LẦN!',
+        x: this.state.player.x + 28,
+        y: this.state.player.y - 44,
+        timer: 1.4,
+        color: '#FDE047',
+      };
+    }
+    audio.playVictory();
+    saveProgress(this.save);
+    this.emitHud();
+    return true;
+  }
+
+  public buyKillEffect(id: KillEffectId): boolean {
+    const item = KILL_EFFECTS.find((k) => k.id === id);
+    if (!item) return false;
+    if (this.save.ownedKillEffects.includes(id)) {
+      this.save.equippedKillEffect = id;
+      saveProgress(this.save);
+      this.emitHud();
+      return true;
+    }
+    if (this.save.coins < item.price) return false;
+    this.save.coins -= item.price;
+    this.save.ownedKillEffects.push(id);
+    this.save.equippedKillEffect = id;
+    saveProgress(this.save);
+    audio.playVictory();
+    this.emitHud();
+    return true;
+  }
+
+  public equipKillEffect(id: KillEffectId): void {
+    if (!this.save.ownedKillEffects.includes(id)) return;
+    this.save.equippedKillEffect = id;
+    saveProgress(this.save);
+    this.emitHud();
+  }
+
+  public buyTrail(id: TrailEffectId): boolean {
+    const item = TRAIL_EFFECTS.find((t) => t.id === id);
+    if (!item) return false;
+    if (this.save.ownedTrails.includes(id)) {
+      this.save.equippedTrail = id;
+      saveProgress(this.save);
+      this.emitHud();
+      return true;
+    }
+    if (this.save.coins < item.price) return false;
+    this.save.coins -= item.price;
+    this.save.ownedTrails.push(id);
+    this.save.equippedTrail = id;
+    saveProgress(this.save);
+    audio.playVictory();
+    this.emitHud();
+    return true;
+  }
+
+  public equipTrail(id: TrailEffectId): void {
+    if (!this.save.ownedTrails.includes(id)) return;
+    this.save.equippedTrail = id;
+    saveProgress(this.save);
+    this.emitHud();
+  }
+
+  public spinGacha(count: 1 | 10): GachaSlice[] | null {
+    const cost = count === 10 ? GACHA_TEN_COST : GACHA_SPIN_COST;
+    if (this.save.coins < cost) return null;
+    this.save.coins -= cost;
+    const results: GachaSlice[] = [];
+    for (let i = 0; i < count; i++) {
+      const reward = rollGachaSlice();
+      results.push(reward);
+      this.save.gachaSpins += 1;
+      if (reward.kind === 'coins' && reward.amount) {
+        this.save.coins += reward.amount;
+      } else if (reward.kind === 'powerup' && reward.powerUp) {
+        this.save.powerups[reward.powerUp] = (this.save.powerups[reward.powerUp] ?? 0) + 1;
+      } else if (reward.kind === 'kill_fx' && reward.killFx) {
+        if (!this.save.ownedKillEffects.includes(reward.killFx)) {
+          this.save.ownedKillEffects.push(reward.killFx);
+        } else {
+          // Duplicate Kill FX converts cleanly into bonus Xu!
+          this.save.coins += 120;
+        }
+      } else if (reward.kind === 'skin' && reward.skinId) {
+        if (!this.save.ownedSkins.includes(reward.skinId)) {
+          this.save.ownedSkins.push(reward.skinId);
+        } else {
+          // Duplicate Mythic converts into huge 350 Xu jackpot!
+          this.save.coins += 350;
+        }
+      }
+    }
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return results;
+  }
+
+  public claimDailyLogin(): { ok: boolean; rewardLabel?: string } {
+    const today = getTodayDateKey();
+    if (this.save.dailyLogin.lastClaimDate === today) {
+      return { ok: false };
+    }
+    const nextDay = Math.min(7, (this.save.dailyLogin.streak % 7) + 1);
+    const reward = DAILY_LOGIN_REWARDS[nextDay - 1] ?? DAILY_LOGIN_REWARDS[0];
+    this.save.coins += reward.coins;
+    if (reward.powerUp) {
+      this.save.powerups[reward.powerUp] = (this.save.powerups[reward.powerUp] ?? 0) + 1;
+    }
+    if (reward.skinId && !this.save.ownedSkins.includes(reward.skinId)) {
+      this.save.ownedSkins.push(reward.skinId);
+    }
+    this.save.dailyLogin = {
+      streak: nextDay,
+      lastClaimDate: today,
+    };
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return { ok: true, rewardLabel: reward.label };
+  }
+
+  public claimDailyQuest(questId: 'collect_100' | 'clear_5' | 'die_15'): boolean {
+    this.ensureTodayQuests();
+    const def = DAILY_QUEST_DEFS.find((q) => q.id === questId);
+    if (!def) return false;
+    if (this.save.dailyQuests.claimed.includes(questId)) return false;
+
+    const prog =
+      questId === 'collect_100'
+        ? this.save.dailyQuests.coinsCollected
+        : questId === 'clear_5'
+          ? this.save.dailyQuests.stagesCleared
+          : this.save.dailyQuests.deathsTaken;
+    if (prog < def.target) return false;
+
+    this.save.coins += def.rewardCoins;
+    if (def.rewardPowerUp) {
+      this.save.powerups[def.rewardPowerUp] = (this.save.powerups[def.rewardPowerUp] ?? 0) + 1;
+    }
+    this.save.dailyQuests.claimed.push(questId);
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return true;
+  }
+
   public startGame(levelId?: number, unlockAudio = true): void {
     if (unlockAudio) audio.unlock();
     const requested = typeof levelId === 'number' ? levelId : this.save.currentLevel || 1;
     const clampedStage = clamp(requested, 1, this.save.unlockedLevel);
+    if (clampedStage !== this.levelId) {
+      this.checkpointStageReached = 0;
+    }
     this.levelId = clampedStage;
     this.save.currentLevel = clampedStage;
+    this.ensureTodayQuests();
     saveProgress(this.save);
     this.stageDeaths = 0;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
     this.clearRoastText = '';
+    this.lastClearStars = 0;
+    this.lastStageCoins = 0;
     this.stageClearAutoTimer = 0;
     this.keys.clear();
     this.input.jumpJustPressed = false;
     this.input.jumpHeld = false;
     this.input.leftHeld = false;
     this.input.rightHeld = false;
-    this.state = this.createWorld(this.getActualLevel(this.levelId));
-    this.clearParticles();
     this.phase = 'playing';
+    this.state = this.createWorld(this.getActualLevel(this.levelId), false);
+    this.clearParticles();
     this.syncBodyState();
     this.emitHud();
   }
@@ -568,9 +842,9 @@ export class TrollPlatformerEngine {
     this.clearRoastText = '';
     this.stageClearAutoTimer = 0;
     this.input.jumpJustPressed = false;
-    this.state = this.createWorld(this.getActualLevel(this.levelId));
-    this.clearParticles();
     this.phase = 'playing';
+    this.state = this.createWorld(this.getActualLevel(this.levelId), false);
+    this.clearParticles();
     this.syncBodyState();
     this.emitHud();
   }
@@ -580,11 +854,15 @@ export class TrollPlatformerEngine {
     this.save = applyResetAndShuffle(this.save);
     saveProgress(this.save);
     this.levelId = 1;
+    this.checkpointStageReached = 0;
+    this.feverNextStage = false;
     this.stageDeaths = 0;
     this.winCombo = 0;
     this.slowMoTimer = 0;
     this.pendingStageClear = false;
     this.clearRoastText = '';
+    this.lastClearStars = 0;
+    this.lastStageCoins = 0;
     this.stageClearAutoTimer = 0;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
@@ -593,9 +871,10 @@ export class TrollPlatformerEngine {
     this.input.jumpHeld = false;
     this.input.leftHeld = false;
     this.input.rightHeld = false;
-    this.state = this.createWorld(this.getActualLevel(1));
+    const nextPhase = startImmediately ? 'playing' : this.phase === 'title' ? 'title' : 'playing';
+    this.phase = nextPhase;
+    this.state = this.createWorld(this.getActualLevel(1), nextPhase === 'title');
     this.clearParticles();
-    this.phase = startImmediately ? 'playing' : this.phase === 'title' ? 'title' : 'playing';
     this.syncBodyState();
     this.emitHud();
   }
@@ -632,7 +911,7 @@ export class TrollPlatformerEngine {
     this.phase = 'title';
     this.save.currentLevel = this.levelId;
     saveProgress(this.save);
-    this.state = this.createWorld(this.getActualLevel(this.levelId));
+    this.state = this.createWorld(this.getActualLevel(this.levelId), true);
     this.clearParticles();
     this.syncBodyState();
     this.emitHud();
@@ -766,7 +1045,20 @@ export class TrollPlatformerEngine {
   }
 
   private emitHud(): void {
+    this.ensureTodayQuests();
     const actualId = this.getActualLevel(this.levelId);
+    const today = getTodayDateKey();
+    const canClaimDaily = this.save.dailyLogin.lastClaimDate !== today;
+    const questReadyCount = DAILY_QUEST_DEFS.filter((q) => {
+      if (this.save.dailyQuests.claimed.includes(q.id)) return false;
+      const cur =
+        q.id === 'collect_100'
+          ? this.save.dailyQuests.coinsCollected
+          : q.id === 'clear_5'
+            ? this.save.dailyQuests.stagesCleared
+            : this.save.dailyQuests.deathsTaken;
+      return cur >= q.target;
+    }).length;
     this.onHudChange({
       phase: this.phase,
       levelId: this.levelId,
@@ -804,6 +1096,30 @@ export class TrollPlatformerEngine {
       slowMoActive: this.slowMoTimer > 0,
       clearRoastText: this.clearRoastText,
       uiTroll: this.state.meta?.uiTroll ? { ...this.state.meta.uiTroll } : undefined,
+      coins: this.save.coins,
+      stageCoinsEarned: this.lastStageCoins || (this.state.stageCoinsEarned ?? 0),
+      ownedSkins: [...this.save.ownedSkins],
+      ownedKillEffects: [...this.save.ownedKillEffects],
+      ownedTrails: [...this.save.ownedTrails],
+      equippedKillEffect: this.save.equippedKillEffect,
+      equippedTrail: this.save.equippedTrail,
+      powerups: { ...this.save.powerups },
+      shieldActive: Boolean(this.state.shieldActive),
+      magnetTimer: this.state.magnetTimer ?? 0,
+      tripleJumpActive: Boolean(this.state.tripleJumpActive),
+      feverActive: Boolean(this.state.feverActive),
+      isMilestoneStage: Boolean(this.state.isMilestoneStage),
+      milestoneBannerActive: (this.state.milestoneBannerTimer ?? 0) > 0,
+      checkpointReached: Boolean(this.state.checkpoint?.activated),
+      lastClearStars: this.lastClearStars,
+      stageStars: { ...this.save.stageStars },
+      dailyLogin: { ...this.save.dailyLogin },
+      dailyQuests: {
+        ...this.save.dailyQuests,
+        claimed: [...this.save.dailyQuests.claimed],
+      },
+      canClaimDailyLogin: canClaimDaily,
+      claimableQuestCount: questReadyCount,
     });
   }
 
@@ -883,6 +1199,41 @@ export class TrollPlatformerEngine {
   private killPlayer = (cause: string): void => {
     const p = this.state.player;
     if (p.dead || this.phase !== 'playing') return;
+
+    // Brief post-shield invulnerability protects player right after shield shatter
+    if ((this.state.shieldInvulnTimer ?? 0) > 0) {
+      if (cause === 'void') {
+        p.y = 660;
+        p.vy = -880;
+      }
+      return;
+    }
+
+    // Active Trap-Block Shield absorbs 1 fatal trap hit & pushes/bounces safely!
+    if (this.state.shieldActive) {
+      this.state.shieldActive = false;
+      this.state.shieldInvulnTimer = 1.35;
+      this.state.shakeTrauma = 0.55;
+      this.state.flashAlpha = 0.45;
+      if (cause === 'void') {
+        p.y = 640;
+        p.vy = -960;
+      } else {
+        p.vy = -520 * this.state.gravityDir;
+      }
+      this.state.comicPopup = {
+        text: '🛡️ KHIÊN ĐÃ CHẶN BẪY!',
+        x: p.x + p.w / 2,
+        y: p.y - 54,
+        timer: 1.5,
+        color: '#38BDF8',
+      };
+      this.spawnExplosion(p.x + p.w / 2, p.y + p.h / 2, 52);
+      audio.playVictory();
+      this.emitHud();
+      return;
+    }
+
     p.dead = true;
     p.deathCause = cause;
     p.expression = 'dead';
@@ -890,10 +1241,27 @@ export class TrollPlatformerEngine {
 
     this.save.totalDeaths += 1;
     this.stageDeaths += 1;
+    this.ensureTodayQuests();
+    this.save.dailyQuests.deathsTaken += 1;
     this.winCombo = 0; // Mất mạng sẽ đặt lại chuỗi Combo qua màn
+    this.feverNextStage = false;
+    this.state.feverActive = false;
     this.slowMoTimer = 0;
     this.pendingStageClear = false;
     saveProgress(this.save);
+
+    // Custom equipped Kill Effect VFX
+    if (this.save.equippedKillEffect !== 'default') {
+      this.state.activeKillVfx = {
+        kind: this.save.equippedKillEffect,
+        x: p.x + p.w / 2,
+        y: p.y + p.h / 2,
+        timer: 1.5,
+        maxTimer: 1.5,
+      };
+    } else {
+      this.state.activeKillVfx = null;
+    }
 
     this.tauntText = pickTaunt(cause);
     this.state.hitstopTimer = 0.05;
@@ -923,6 +1291,26 @@ export class TrollPlatformerEngine {
     this.state.player.expression = 'celebrate';
     this.state.fakeSkipVisible = false;
     this.winCombo += 1;
+    this.checkpointStageReached = 0;
+
+    // 3-Star Speed Rating (<10s = 3★, <18s = 2★, else 1★)
+    const stars = computeStageStars(this.elapsedSec);
+    this.lastClearStars = stars;
+    const prevStars = this.save.stageStars[this.levelId] ?? 0;
+    if (stars > prevStars) {
+      this.save.stageStars[this.levelId] = stars;
+    }
+    this.lastStageCoins = this.state.stageCoinsEarned ?? 0;
+
+    // Daily quest progress
+    this.ensureTodayQuests();
+    this.save.dailyQuests.stagesCleared += 1;
+
+    // Fever Mode: 3 consecutive clears without dying grants golden aura, 2x coins & 1 free Shield!
+    if (this.winCombo >= 3) {
+      this.feverNextStage = true;
+      this.state.feverActive = true;
+    }
 
     if (!this.save.clearedLevels.includes(this.levelId)) {
       this.save.clearedLevels.push(this.levelId);
@@ -966,11 +1354,11 @@ export class TrollPlatformerEngine {
       return;
     }
 
-    // Các màn 1–199: chữ cà khịa nổi đúng 0.8s rồi TỰ ĐỘNG chuyển thẳng màn kế tiếp!
+    // Các màn 1–199: chữ cà khịa + đánh giá 1-3★ nổi 1.05s rồi TỰ ĐỘNG chuyển thẳng màn kế tiếp!
     this.clearRoastText = pickStageClearRoast(this.elapsedSec, this.stageDeaths);
     this.pendingStageClear = false;
     this.slowMoTimer = 0.16;
-    this.stageClearAutoTimer = 0.8;
+    this.stageClearAutoTimer = 1.05;
     this.phase = 'stageclear';
     this.syncBodyState();
     this.emitHud();
@@ -1020,11 +1408,14 @@ export class TrollPlatformerEngine {
     const dt = rawDt;
     s.time += dt;
 
-    // Decay screen flash, shake & lightning VFX even during hitstop/death
+    // Decay screen flash, shake, lightning & kill VFX even during hitstop/death
     s.flashAlpha = Math.max(0, s.flashAlpha - dt * 2.8);
     s.shakeTrauma = Math.max(0, s.shakeTrauma - dt * 2.1);
     if (s.meta?.trafficLight && (s.meta.trafficLight.lightningTimer ?? 0) > 0) {
       s.meta.trafficLight.lightningTimer = Math.max(0, (s.meta.trafficLight.lightningTimer ?? 0) - dt);
+    }
+    if (s.activeKillVfx && s.activeKillVfx.timer > 0) {
+      s.activeKillVfx.timer = Math.max(0, s.activeKillVfx.timer - dt);
     }
 
     // Smooth camera rotation/mirror transitions
@@ -1083,6 +1474,15 @@ export class TrollPlatformerEngine {
     }
     if (s.player.dizzyTimer > 0) {
       s.player.dizzyTimer = Math.max(0, s.player.dizzyTimer - dt);
+    }
+    if ((s.shieldInvulnTimer ?? 0) > 0) {
+      s.shieldInvulnTimer = Math.max(0, (s.shieldInvulnTimer ?? 0) - dt);
+    }
+    if ((s.magnetTimer ?? 0) > 0) {
+      s.magnetTimer = Math.max(0, (s.magnetTimer ?? 0) - dt);
+    }
+    if ((s.milestoneBannerTimer ?? 0) > 0) {
+      s.milestoneBannerTimer = Math.max(0, (s.milestoneBannerTimer ?? 0) - dt);
     }
 
     if (this.inputBlocked) {
@@ -1173,15 +1573,73 @@ export class TrollPlatformerEngine {
       }
     }
 
+    // Activate Checkpoint Flag when player passes it
+    if (s.checkpoint && !s.checkpoint.activated && s.player.x + s.player.w > s.checkpoint.x) {
+      s.checkpoint.activated = true;
+      this.checkpointStageReached = this.levelId;
+      audio.playVictory();
+      this.spawnExplosion(s.checkpoint.x, s.checkpoint.y - 80, 40);
+      s.comicPopup = {
+        text: '🚩 ĐÃ LƯU CHECKPOINT!',
+        x: s.checkpoint.x,
+        y: s.checkpoint.y - 160,
+        timer: 1.8,
+        color: '#4ADE80',
+      };
+    }
+
+    // Magnet pull & collectible coin/diamond pickup (2x value during Fever Mode!)
+    const pxCenter = s.player.x + s.player.w / 2;
+    const pyCenter = s.player.y + s.player.h / 2;
+    const magnetOn = (s.magnetTimer ?? 0) > 0;
+    let coinsDelta = 0;
+    for (const coin of s.coins) {
+      if (coin.collected) continue;
+      // Skip original bait coins on trap-coin stages (only pull/score safe extended coins or standard coins)
+      const isExtended = coin.id.startsWith('ec_');
+      if (magnetOn && isExtended) {
+        const dx = pxCenter - (coin.x + coin.w / 2);
+        const dy = pyCenter - (coin.y + coin.h / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8 && dist < 540) {
+          const pull = 780 * dt;
+          coin.x += (dx / dist) * pull;
+          coin.y += (dy / dist) * pull;
+        }
+      }
+      if (isExtended && aabbOverlap(s.player, coin)) {
+        coin.collected = true;
+        const baseVal = coin.value ?? (coin.isDiamond ? 5 : 1);
+        const gain = s.feverActive ? baseVal * 2 : baseVal;
+        coinsDelta += gain;
+        this.spawnParticle({
+          x: coin.x + coin.w / 2,
+          y: coin.y + coin.h / 2,
+          vy: -140,
+          size: coin.isDiamond ? 15 : 10,
+          color: coin.isDiamond ? '#38BDF8' : '#FFE169',
+          maxLife: 0.42,
+          gravity: 160,
+          shape: 'circle',
+        });
+      }
+    }
+    if (coinsDelta > 0) {
+      this.save.coins += coinsDelta;
+      this.state.stageCoinsEarned = (this.state.stageCoinsEarned ?? 0) + coinsDelta;
+      this.ensureTodayQuests();
+      this.save.dailyQuests.coinsCollected += coinsDelta;
+      audio.playCoin();
+    }
+
     // Consume single-frame edge trigger
     this.input.jumpJustPressed = false;
 
-    // Follow camera smoothly when world extends left (Stage 11 secret door)
-    const targetCam =
-      s.worldMinX < 0
-        ? clamp(s.player.x - WORLD_W * 0.42, s.worldMinX, 0)
-        : 0;
-    s.cameraX = damp(s.cameraX, targetCam, 7, dt);
+    // Smooth Follow Camera across 2.5x expanded map with directional look-ahead
+    const lookAhead = s.player.facing * 220;
+    const maxCamX = Math.max(s.worldMinX, s.worldMaxX - WORLD_W);
+    const targetCam = clamp(s.player.x + s.player.w / 2 + lookAhead - WORLD_W / 2, s.worldMinX, maxCamX);
+    s.cameraX = damp(s.cameraX, targetCam, 6.8, dt);
 
     // Throttled HUD updates
     this.hudThrottleTimer += dt;
@@ -1213,8 +1671,8 @@ export class TrollPlatformerEngine {
     } else if (forceRight) {
       moveDir = 1;
     } else if (s.autoRun) {
-      // Brief 0.25s reaction beat after spawn, and auto-brake to a safe standstill during Red light!
-      const isRedLight = s.meta?.trafficLight?.color === 'red';
+      // Brief 0.25s reaction beat after spawn, and auto-brake to a safe standstill during Red light in the arena!
+      const isRedLight = s.meta?.trafficLight?.color === 'red' && s.player.x > 0;
       moveDir =
         this.elapsedSec < 0.25 || isRedLight || (s.fireworkTrapActive && s.fireworkTrapTimer > 0)
           ? 0
@@ -1389,12 +1847,21 @@ export class TrollPlatformerEngine {
     }
     if (this.phase !== 'playing' || this.state.player.dead) return;
     const p = this.state.player;
-    const isSupercar = this.save.selectedChar === 'supercar_chicken';
-    const shouldEmit = !p.onGround || Math.abs(p.vx) > 420 || isSupercar;
+    const equippedTrail = this.save.equippedTrail;
+    const isSupercar =
+      this.save.selectedChar === 'supercar_chicken' ||
+      this.save.selectedChar === 'mythic_space_car' ||
+      this.save.selectedChar === 'spaceship_chicken';
+    const shouldEmit =
+      !p.onGround ||
+      Math.abs(p.vx) > 400 ||
+      isSupercar ||
+      this.state.feverActive ||
+      equippedTrail !== 'default';
     if (!shouldEmit) return;
     this.trailEmitTimer -= dt;
     if (this.trailEmitTimer <= 0) {
-      this.trailEmitTimer = isSupercar ? 0.032 : 0.045;
+      this.trailEmitTimer = isSupercar || this.state.feverActive ? 0.03 : 0.045;
       const tp = this.trail[this.trailCursor];
       this.trailCursor = (this.trailCursor + 1) % MAX_TRAIL;
       tp.active = true;
@@ -1403,12 +1870,24 @@ export class TrollPlatformerEngine {
       tp.scaleX = p.scaleX;
       tp.scaleY = p.scaleY;
       tp.facing = p.facing;
-      tp.alpha = isSupercar ? 0.62 : 0.44;
-      tp.color = isSupercar
-        ? (p.carColorPhase ?? 0) % 2 === 1
-          ? '#38BDF8'
-          : '#FFE169'
-        : '#A855F7';
+      tp.alpha = isSupercar || this.state.feverActive ? 0.65 : 0.48;
+
+      if (this.state.feverActive) {
+        tp.color = Math.floor(this.state.time * 18) % 2 === 0 ? '#FEF08A' : '#F97316';
+      } else if (equippedTrail === 'rainbow_neon') {
+        const hue = Math.floor((this.state.time * 240) % 360);
+        tp.color = `hsl(${hue}, 95%, 60%)`;
+      } else if (equippedTrail === 'flame_trail') {
+        tp.color = Math.floor(this.state.time * 16) % 2 === 0 ? '#F97316' : '#FDE047';
+      } else if (equippedTrail === 'smoke_puff') {
+        tp.color = '#E2E8F0';
+      } else if (equippedTrail === 'star_dust') {
+        tp.color = '#38BDF8';
+      } else if (isSupercar) {
+        tp.color = (p.carColorPhase ?? 0) % 2 === 1 ? '#38BDF8' : '#FFE169';
+      } else {
+        tp.color = '#A855F7';
+      }
     }
   }
 

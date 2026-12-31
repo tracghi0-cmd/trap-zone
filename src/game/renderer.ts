@@ -1,5 +1,6 @@
 import {
   drawBiomeCelestial,
+  drawMidgroundLandmarks25D,
   drawSurfaceFlora25D,
   drawUndergroundStrata25D,
   getBiomeForStage,
@@ -8,8 +9,10 @@ import { drawCharacter } from './characters';
 import { renderGiantBackground, renderGiantForeground } from './giantComedy';
 import { renderExtendedWorldVisuals } from './renderer51to100';
 import type {
+  ActiveKillEffectVfx,
   BarkingDog,
   CharacterId,
+  CheckpointFlag,
   Coin,
   FallingHudTrap,
   GoalDoor,
@@ -19,6 +22,7 @@ import type {
   SkyChunk,
   SkyHandTrap,
   Spike,
+  StreetLamp,
   TrailPoint,
   WorldHazardProp,
   WorldState,
@@ -52,8 +56,9 @@ export function renderGameWorld(
   // Parallax clouds tinted by current weather biome
   drawClouds(ctx, state.cameraX, state.time, biome.cloudTint);
 
-  // Parallax hills (3 depth layers tinted to current biome)
+  // Parallax hills (3 depth layers tinted to current biome) + Layer 2 landmarks
   drawHillLayer(ctx, state.cameraX * 0.08, 760, 130, 520, biome.hillFar, 0.78);
+  drawMidgroundLandmarks25D(ctx, biome, state.cameraX, state.time);
   drawHillLayer(ctx, state.cameraX * 0.18, 835, 110, 410, biome.hillMid, 0.88);
   drawHillLayer(ctx, state.cameraX * 0.32, 910, 88, 320, biome.hillNear, 0.96);
 
@@ -90,8 +95,16 @@ export function renderGameWorld(
     }
   }
 
-  // Dragon Boy 2.5D underground strata filling 100% of the lower screen behind controls
-  drawUndergroundStrata25D(ctx, biome, state.platforms, state.time, stageNum);
+  // Dragon Boy 2.5D underground strata filling 100% of the lower screen across full 2.5x world
+  drawUndergroundStrata25D(
+    ctx,
+    biome,
+    state.platforms,
+    state.time,
+    stageNum,
+    state.worldMinX,
+    state.worldMaxX
+  );
 
   // Group 2: Người Khổng Lồ Tấu Hài & Bẫy Mùi Hương (hậu cảnh 2.5D + bóng đen cảnh báo)
   renderGiantBackground(ctx, state);
@@ -114,7 +127,17 @@ export function renderGameWorld(
   // Surface flora (swaying grass tufts, wildflowers, bushes, stone milestones & snow caps)
   drawSurfaceFlora25D(ctx, biome, state.platforms, state.spikes, state.goal, state.time, stageNum);
 
-  // Coins
+  // Ambient 2.5D street lamps / torches casting warm glowing pools on the floor
+  if (state.streetLamps && state.streetLamps.length > 0) {
+    drawStreetLamps25D(ctx, state.streetLamps, biome.id, state.time);
+  }
+
+  // Mid-map Checkpoint Flag (saves progress so deaths respawn at flag!)
+  if (state.checkpoint) {
+    drawCheckpointFlag25D(ctx, state.checkpoint, state.time);
+  }
+
+  // Coins & sparkling 5-Xu Diamonds
   for (const coin of state.coins) {
     if (!coin.collected) {
       drawCoin25D(ctx, coin, state.time);
@@ -257,16 +280,48 @@ export function renderGameWorld(
       ctx.restore();
     }
 
-    // Subtle double-jump air wing icon under feet if player is airborne and still has jump
+    // Fever Mode golden fire aura around the player
+    if (!isTitleMode && state.feverActive) {
+      drawFeverAura(ctx, p.x + p.w / 2, p.y + p.h - 36 * visualScale, 52 * visualScale, state.time);
+    }
+
+    // Active Magnet force field rings
+    if (!isTitleMode && (state.magnetTimer ?? 0) > 0) {
+      drawMagnetRings(ctx, p.x + p.w / 2, p.y + p.h - 38 * visualScale, state.time);
+    }
+
+    // Active Triple Jump wing halo behind player
+    if (!isTitleMode && state.tripleJumpActive) {
+      drawTripleJumpWings(ctx, p.x + p.w / 2, p.y + p.h - 42 * visualScale, visualScale, state.time);
+    }
+
+    // Active Trap-Block Shield bubble (or brief invulnerability flicker)
+    if (!isTitleMode && (state.shieldActive || (state.shieldInvulnTimer ?? 0) > 0)) {
+      drawShieldBubble(
+        ctx,
+        p.x + p.w / 2,
+        p.y + p.h - 39 * visualScale,
+        58 * visualScale,
+        state.time,
+        Boolean(state.shieldActive)
+      );
+    }
+
+    // Subtle double-jump / triple-jump air wing icon under feet if player is airborne and still has jump
     if (!isTitleMode && !p.onGround && p.jumpsLeft > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.58;
+      ctx.fillStyle = state.tripleJumpActive ? '#FDE047' : '#FFFFFF';
       ctx.beginPath();
       ctx.ellipse(p.x + p.w / 2, p.y + p.h + 10, 18 * PLAYER_DRAW_SCALE, 5 * PLAYER_DRAW_SCALE, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  // Custom Kill Effect VFX (rendered even while player is dead!)
+  if (state.activeKillVfx && state.activeKillVfx.timer > 0) {
+    drawActiveKillVfx(ctx, state.activeKillVfx, state.time);
   }
 
   // Firework rockets (Stage 10)
@@ -644,10 +699,62 @@ function drawSpike(ctx: CanvasRenderingContext2D, sp: Spike): void {
 function drawCoin25D(ctx: CanvasRenderingContext2D, c: Coin, time: number): void {
   const cx = c.x + c.w / 2;
   const cy = c.y + c.h / 2 + Math.sin(time * 5 + c.bobPhase) * 9;
+
+  ctx.save();
+  if (c.isDiamond) {
+    const pulse = 0.92 + Math.sin(time * 6 + c.bobPhase) * 0.12;
+    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 64);
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
+    glow.addColorStop(0.55, 'rgba(168, 85, 247, 0.25)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 64, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(cx, cy);
+    ctx.scale(pulse, pulse);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    // Outer gem facets
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.lineTo(30, -6);
+    ctx.lineTo(0, 34);
+    ctx.lineTo(-30, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Bright top facet
+    ctx.fillStyle = '#BAE6FD';
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.lineTo(15, -6);
+    ctx.lineTo(-15, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Right shadow facet
+    ctx.fillStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.moveTo(15, -6);
+    ctx.lineTo(30, -6);
+    ctx.lineTo(0, 34);
+    ctx.closePath();
+    ctx.fill();
+    // Sparkling cross highlight
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-10, -14, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   const rx = (c.w / 2) * (0.76 + Math.abs(Math.cos(time * 3 + c.bobPhase)) * 0.24);
   const ry = c.h / 2;
 
-  ctx.save();
   // Glow
   const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 52);
   glow.addColorStop(0, 'rgba(255, 220, 70, 0.55)');
@@ -1604,4 +1711,334 @@ function drawDiscoOverlay(ctx: CanvasRenderingContext2D, time: number): void {
   }
   ctx.restore();
 }
+
+function drawStreetLamps25D(
+  ctx: CanvasRenderingContext2D,
+  lamps: StreetLamp[],
+  biomeId: string,
+  time: number
+): void {
+  const isWarmNight = biomeId === 'night' || biomeId === 'rain' || biomeId === 'volcano';
+  ctx.save();
+  for (let i = 0; i < lamps.length; i++) {
+    const lamp = lamps[i];
+    const lampH = lamp.height ?? 140;
+    const flicker = 0.88 + Math.sin(time * 9 + i * 2.3) * 0.12;
+    const headY = lamp.y - lampH;
+
+    // Warm light pool cast onto the ground surface
+    const poolGrad = ctx.createRadialGradient(lamp.x, lamp.y + 4, 8, lamp.x, lamp.y + 4, 155 * flicker);
+    poolGrad.addColorStop(
+      0,
+      lamp.kind === 'torch'
+        ? `rgba(251, 146, 60, ${isWarmNight ? 0.42 : 0.18})`
+        : `rgba(254, 240, 138, ${isWarmNight ? 0.36 : 0.15})`
+    );
+    poolGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = poolGrad;
+    ctx.beginPath();
+    ctx.ellipse(lamp.x, lamp.y + 4, 155 * flicker, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lamp post / torch pole
+    ctx.fillStyle = lamp.kind === 'torch' ? '#78350F' : '#334155';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.fillRect(lamp.x - 6, headY, 12, lampH);
+    ctx.strokeRect(lamp.x - 6, headY, 12, lampH);
+
+    // Base stone pedestal
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.roundRect(lamp.x - 16, lamp.y - 16, 32, 16, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing lantern head or flame
+    const halo = ctx.createRadialGradient(lamp.x, headY - 6, 4, lamp.x, headY - 6, 86 * flicker);
+    halo.addColorStop(
+      0,
+      lamp.kind === 'torch'
+        ? `rgba(253, 186, 116, ${isWarmNight ? 0.72 : 0.34})`
+        : `rgba(254, 249, 195, ${isWarmNight ? 0.68 : 0.3})`
+    );
+    halo.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(lamp.x, headY - 6, 86 * flicker, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (lamp.kind === 'torch') {
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.moveTo(lamp.x - 14, headY + 4);
+      ctx.quadraticCurveTo(lamp.x - 4, headY - 38 * flicker, lamp.x, headY - 46 * flicker);
+      ctx.quadraticCurveTo(lamp.x + 16, headY - 22, lamp.x + 14, headY + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(lamp.x, headY - 10, 7 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.roundRect(lamp.x - 18, headY - 30, 36, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.roundRect(lamp.x - 11, headY - 23, 22, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.moveTo(lamp.x - 24, headY - 28);
+      ctx.lineTo(lamp.x, headY - 44);
+      ctx.lineTo(lamp.x + 24, headY - 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawCheckpointFlag25D(ctx: CanvasRenderingContext2D, cp: CheckpointFlag, time: number): void {
+  const baseX = cp.x;
+  const baseY = cp.y;
+  const poleH = 154;
+  const wave = Math.sin(time * (cp.activated ? 8 : 4)) * 8;
+
+  ctx.save();
+  if (cp.activated) {
+    const glow = ctx.createRadialGradient(baseX, baseY - 82, 12, baseX, baseY - 82, 125);
+    glow.addColorStop(0, 'rgba(74, 222, 128, 0.52)');
+    glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(baseX, baseY - 82, 125, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Flagpole
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.fillStyle = cp.activated ? '#FACC15' : '#CBD5E1';
+  ctx.fillRect(baseX - 6, baseY - poleH, 12, poleH);
+  ctx.strokeRect(baseX - 6, baseY - poleH, 12, poleH);
+
+  // Pedestal base
+  ctx.fillStyle = cp.activated ? '#10B981' : '#64748B';
+  ctx.beginPath();
+  ctx.roundRect(baseX - 24, baseY - 18, 48, 18, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Waving triangular banner
+  ctx.fillStyle = cp.activated ? '#22C55E' : '#F43F5E';
+  ctx.beginPath();
+  ctx.moveTo(baseX + 6, baseY - poleH + 6);
+  ctx.quadraticCurveTo(baseX + 54, baseY - poleH + 22 + wave, baseX + 94, baseY - poleH + 34 - wave * 0.5);
+  ctx.quadraticCurveTo(baseX + 52, baseY - poleH + 54 + wave * 0.6, baseX + 6, baseY - poleH + 66);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Finial sphere
+  ctx.fillStyle = cp.activated ? '#FDE047' : '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(baseX, baseY - poleH - 6, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny label plaque
+  ctx.fillStyle = cp.activated ? '#DCFCE7' : '#FFFDF7';
+  ctx.beginPath();
+  ctx.roundRect(baseX - 58, baseY - poleH - 48, 116, 30, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = cp.activated ? '#15803D' : '#BE123C';
+  ctx.font = '800 16px "Be Vietnam Pro", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cp.activated ? 'ĐÃ LƯU ✓' : 'LƯU ĐIỂM', baseX, baseY - poleH - 33);
+
+  ctx.restore();
+}
+
+function drawShieldBubble(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  time: number,
+  solid: boolean
+): void {
+  ctx.save();
+  const pulse = 1 + Math.sin(time * 8) * 0.04;
+  ctx.globalAlpha = solid ? 1 : 0.35 + Math.abs(Math.sin(time * 24)) * 0.4;
+  ctx.fillStyle = solid ? 'rgba(56, 189, 248, 0.24)' : 'rgba(253, 224, 71, 0.28)';
+  ctx.strokeStyle = solid ? '#38BDF8' : '#FDE047';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Specular arc
+  ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * pulse - 8, -Math.PI * 0.78, -Math.PI * 0.35);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMagnetRings(ctx: CanvasRenderingContext2D, cx: number, cy: number, time: number): void {
+  ctx.save();
+  for (let i = 0; i < 2; i++) {
+    const phase = ((time * 1.8 + i * 0.5) % 1);
+    const rr = 140 - phase * 95;
+    ctx.strokeStyle = i === 0 ? `rgba(239, 68, 68, ${phase * 0.55})` : `rgba(56, 189, 248, ${phase * 0.5})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawTripleJumpWings(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  time: number
+): void {
+  const flap = Math.sin(time * 10) * 0.24;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#FEF08A';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.5;
+  for (const dir of [-1, 1]) {
+    ctx.save();
+    ctx.scale(dir, 1);
+    ctx.rotate(-0.25 + flap);
+    ctx.beginPath();
+    ctx.moveTo(26, 4);
+    ctx.quadraticCurveTo(64, -22, 68, 8);
+    ctx.quadraticCurveTo(50, 26, 26, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawFeverAura(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  time: number
+): void {
+  ctx.save();
+  const aura = ctx.createRadialGradient(cx, cy, r * 0.25, cx, cy, r * 1.48);
+  aura.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+  aura.addColorStop(0.5, 'rgba(249, 115, 22, 0.34)');
+  aura.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < 6; i++) {
+    const a = time * 5.2 + (i * Math.PI * 2) / 6;
+    const fx = cx + Math.cos(a) * r * 0.96;
+    const fy = cy + Math.sin(a) * r * 0.72 - Math.abs(Math.sin(time * 9 + i)) * 12;
+    ctx.fillStyle = i % 2 === 0 ? '#FEF08A' : '#FB923C';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawActiveKillVfx(ctx: CanvasRenderingContext2D, vfx: ActiveKillEffectVfx, time: number): void {
+  const progress = Math.max(0, Math.min(1, 1 - vfx.timer / vfx.maxTimer));
+  ctx.save();
+  ctx.translate(vfx.x, vfx.y);
+
+  if (vfx.kind === 'roast_chicken') {
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2 + 0.3;
+      const dist = progress * (135 + (i % 3) * 35);
+      const px = Math.cos(ang) * dist;
+      const py = Math.sin(ang) * dist - progress * 80 + progress * progress * 190;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(progress * 8 + i);
+      ctx.globalAlpha = 1 - progress * 0.7;
+      ctx.font = '800 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍗', 0, 0);
+      ctx.restore();
+    }
+  } else if (vfx.kind === 'troll_fireworks') {
+    const colors = ['#FF3B5C', '#FFE169', '#38BDF8', '#4ADE80', '#A855F7', '#FB923C'];
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      const dist = progress * (90 + (i % 2) * 115);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = Math.max(0, 1 - progress);
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * dist, Math.sin(ang) * dist - progress * 55, 11 * (1 - progress * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.8);
+    ctx.font = '800 34px "Baloo 2", sans-serif';
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.textAlign = 'center';
+    ctx.strokeText('CHÚC MỪNG BAY MÀU!', 0, -56 - progress * 50);
+    ctx.fillText('CHÚC MỪNG BAY MÀU!', 0, -56 - progress * 50);
+  } else if (vfx.kind === 'vip_tombstone') {
+    const dropY = Math.min(0, -140 + progress * 460);
+    ctx.translate(0, dropY);
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(-48, -96, 96, 108, [46, 46, 8, 8]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '800 26px "Baloo 2", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('R.I.P', 0, -52);
+    ctx.font = '800 18px "Be Vietnam Pro", sans-serif';
+    ctx.fillText('VIP PRO', 0, -24);
+  } else if (vfx.kind === 'soul_ghost') {
+    const floatY = -progress * 170;
+    const sway = Math.sin(time * 9) * 18;
+    ctx.translate(sway, floatY);
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+    ctx.font = '800 72px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👻', 0, 0);
+    ctx.font = '800 24px "Baloo 2", sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.strokeText('Hẹn kiếp sau!', 0, -54);
+    ctx.fillText('Hẹn kiếp sau!', 0, -54);
+  }
+  ctx.restore();
+}
+
 

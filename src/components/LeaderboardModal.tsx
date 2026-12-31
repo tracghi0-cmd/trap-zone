@@ -1,5 +1,6 @@
 import { Cloud, CloudOff, Skull, Trophy, X } from 'lucide-react';
 import { getRankTier, type LeaderboardEntry, type LeaderboardMode } from '../game/leaderboardService';
+import { PLAYER_TITLES, resolvePlayerTitle } from '../game/shopCatalog';
 import { TrophyCupCanvas } from './TrophyCupCanvas';
 
 interface Props {
@@ -76,9 +77,31 @@ export function LeaderboardModal({
           <span className="w-full truncate px-0.5 font-display text-[11px] font-extrabold leading-tight text-white sm:text-xs">
             {entry.nickname}
           </span>
+          {(() => {
+            const titleId =
+              entry.titleId ??
+              resolvePlayerTitle({
+                bestLevel: entry.bestLevel,
+                totalDeaths: entry.totalDeaths,
+                totalStars: entry.totalStars ?? 0,
+                totalCoins: entry.totalCoins ?? 0,
+              });
+            const titleDef = PLAYER_TITLES[titleId];
+            return (
+              <span
+                className={`mt-0.5 inline-flex items-center gap-0.5 rounded-full border px-1.5 py-[1px] text-[8px] font-extrabold leading-tight ${titleDef.className}`}
+              >
+                <span>{titleDef.emoji}</span>
+                <span>{titleDef.label}</span>
+              </span>
+            );
+          })()}
 
-          <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[10px] font-extrabold tabular-nums">
+          <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1 text-[9px] font-extrabold tabular-nums sm:text-[10px]">
             <span className="text-[#4ADE80]">Màn {entry.bestLevel}</span>
+            {typeof entry.totalStars === 'number' && (
+              <span className="text-[#FEF08A]">⭐{entry.totalStars}</span>
+            )}
             <span className="flex items-center gap-0.5 text-[#FF6B81]">
               <Skull className="h-2.5 w-2.5" />
               {entry.totalDeaths}
@@ -200,13 +223,32 @@ export function LeaderboardModal({
                       : 'text-white/90 hover:bg-white/5'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-8 shrink-0 text-center font-display text-xs font-extrabold tabular-nums text-[#94A3B8]">
+                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                    <span className="w-7 shrink-0 text-center font-display text-xs font-extrabold tabular-nums text-[#94A3B8]">
                       #{rank}
                     </span>
                     <span className="truncate font-semibold text-white">
                       {entry.nickname}
                     </span>
+                    {(() => {
+                      const titleId =
+                        entry.titleId ??
+                        resolvePlayerTitle({
+                          bestLevel: entry.bestLevel,
+                          totalDeaths: entry.totalDeaths,
+                          totalStars: entry.totalStars ?? 0,
+                          totalCoins: entry.totalCoins ?? 0,
+                        });
+                      const titleDef = PLAYER_TITLES[titleId];
+                      return (
+                        <span
+                          className={`hidden shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-[1px] text-[9px] font-extrabold sm:inline-flex ${titleDef.className}`}
+                        >
+                          <span>{titleDef.emoji}</span>
+                          <span>{titleDef.label}</span>
+                        </span>
+                      );
+                    })()}
                     {entry.isCurrentPlayer && (
                       <span className="shrink-0 rounded bg-[#FFE169] px-1 py-[1px] text-[8px] font-black text-[#162231]">
                         BẠN
@@ -214,11 +256,16 @@ export function LeaderboardModal({
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3 font-display text-xs font-extrabold tabular-nums">
+                  <div className="flex shrink-0 items-center gap-2 font-display text-xs font-extrabold tabular-nums sm:gap-3">
+                    {typeof entry.totalStars === 'number' && (
+                      <span className="hidden text-[11px] text-[#FEF08A] sm:inline">
+                        ⭐{entry.totalStars}
+                      </span>
+                    )}
                     <span className="w-14 text-right text-[#4ADE80]">
                       Màn {entry.bestLevel}
                     </span>
-                    <span className="flex w-12 items-center justify-end gap-0.5 text-[#FF6B81]">
+                    <span className="flex w-11 items-center justify-end gap-0.5 text-[#FF6B81]">
                       <Skull className="h-3 w-3 shrink-0" />
                       {entry.totalDeaths}
                     </span>

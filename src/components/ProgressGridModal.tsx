@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ClipboardList, Lock, X } from 'lucide-react';
 import { getStageCellState, TOTAL_LEVELS } from '../game/progression';
+import { sumTotalStars } from '../game/shopCatalog';
 
 interface Props {
   open: boolean;
   unlockedLevel: number;
   currentLevel: number;
   shuffleCount: number;
+  stageStars?: Record<number, number>;
   onSelectStage: (stageNum: number) => void;
   onClose: () => void;
 }
@@ -18,10 +20,12 @@ export function ProgressGridModal({
   unlockedLevel,
   currentLevel,
   shuffleCount,
+  stageStars,
   onSelectStage,
   onClose,
 }: Props) {
   const [lockedToast, setLockedToast] = useState(false);
+  const totalStars = sumTotalStars(stageStars);
 
   useEffect(() => {
     if (!open) setLockedToast(false);
@@ -60,6 +64,9 @@ export function ProgressGridModal({
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold text-[#64748b]">
                 <span className="tabular-nums">Đã mở: {unlockedLevel} / {TOTAL_LEVELS}</span>
+                <span className="rounded-md border border-[#F59E0B] bg-[#FEF08A] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400E]">
+                  ⭐ {totalStars} / {TOTAL_LEVELS * 3}
+                </span>
                 {shuffleCount > 0 && (
                   <span className="rounded-md bg-[#E0F2FE] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0369A1]">
                     Đã đảo map x{shuffleCount}
@@ -150,6 +157,7 @@ export function ProgressGridModal({
               );
             }
 
+            const earnedStars = stageStars?.[stageNum] ?? 0;
             return (
               <button
                 key={stageNum}
@@ -158,11 +166,16 @@ export function ProgressGridModal({
                 data-stage-state="cleared"
                 onClick={() => onSelectStage(stageNum)}
                 aria-label={`Chơi lại màn ${stageNum}`}
-                className={`flex h-12 items-center justify-center rounded-xl border-[2.5px] border-[#162231] bg-[#4ADE80] font-display text-base font-extrabold tabular-nums text-[#162231] shadow-[0_3px_0_#162231] transition-transform hover:-translate-y-0.5 hover:bg-[#22c55e] ${
+                className={`flex h-12 flex-col items-center justify-center rounded-xl border-[2.5px] border-[#162231] bg-[#4ADE80] font-display text-sm font-extrabold leading-none tabular-nums text-[#162231] shadow-[0_3px_0_#162231] transition-transform hover:-translate-y-0.5 hover:bg-[#22c55e] ${
                   isActiveNow ? 'ring-2 ring-[#FF4D5A] ring-offset-1' : ''
                 }`}
               >
-                {stageNum}
+                <span>{stageNum}</span>
+                {earnedStars > 0 && (
+                  <span className="mt-0.5 text-[9px] leading-none">
+                    {'⭐'.repeat(earnedStars)}
+                  </span>
+                )}
               </button>
             );
           })}
