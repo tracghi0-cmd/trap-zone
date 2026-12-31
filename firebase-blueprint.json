@@ -2,27 +2,20 @@
   "entities": {
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Public non-PII high score record for a player on the TRAP ZONE global leaderboard.",
+      "description": "Public non-PII high score record for a player on the TRAP ZONE global leaderboard (supports nickname-only saves without requiring login).",
       "type": "object",
       "properties": {
-        "ownerUid": {
+        "name": {
           "type": "string",
-          "description": "Authenticated Firebase UID owning this leaderboard entry.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nickname": {
-          "type": "string",
-          "description": "Player display nickname (max 10 characters).",
+          "description": "Player display nickname (1 to 10 characters).",
           "minLength": 1,
           "maxLength": 10
         },
-        "bestLevel": {
+        "maxLevel": {
           "type": "integer",
           "description": "Highest stage cleared by the player (0 to 200)."
         },
-        "totalDeaths": {
+        "deaths": {
           "type": "integer",
           "description": "Total deaths recorded for the player's leaderboard best run (0 to 999999)."
         },
@@ -55,10 +48,9 @@
         }
       },
       "required": [
-        "ownerUid",
-        "nickname",
-        "bestLevel",
-        "totalDeaths",
+        "name",
+        "maxLevel",
+        "deaths",
         "selectedChar",
         "createdAt",
         "updatedAt"
@@ -70,7 +62,7 @@
       "schema": {
         "$ref": "#/entities/LeaderboardEntry"
       },
-      "description": "Global TRAP ZONE leaderboard storing one compact non-PII document per authenticated player UID."
+      "description": "Global TRAP ZONE leaderboard storing one compact non-PII document per player ID (device ID or Google UID)."
     }
   }
 }

@@ -22,14 +22,6 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidChar(c) {
       return c in [
         'blob',
@@ -48,65 +40,56 @@ service cloud.firestore {
 
     function isValidLeaderboardEntry(data) {
       return data.keys().hasAll([
-          'ownerUid',
-          'nickname',
-          'bestLevel',
-          'totalDeaths',
+          'name',
+          'maxLevel',
+          'deaths',
           'selectedChar',
           'createdAt',
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerUid',
-          'nickname',
-          'bestLevel',
-          'totalDeaths',
+          'name',
+          'maxLevel',
+          'deaths',
           'selectedChar',
           'createdAt',
           'updatedAt'
         ])
-        && data.ownerUid is string
-        && isValidId(data.ownerUid)
-        && data.ownerUid == request.auth.uid
-        && data.nickname is string
-        && data.nickname.size() >= 1
-        && data.nickname.size() <= 10
-        && data.bestLevel is int
-        && data.bestLevel >= 0
-        && data.bestLevel <= 200
-        && data.totalDeaths is int
-        && data.totalDeaths >= 0
-        && data.totalDeaths <= 999999
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 10
+        && data.maxLevel is int
+        && data.maxLevel >= 0
+        && data.maxLevel <= 200
+        && data.deaths is int
+        && data.deaths >= 0
+        && data.deaths <= 999999
         && data.selectedChar is string
         && isValidChar(data.selectedChar)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    // Global public non-PII leaderboard collection (one compact doc per player UID)
+    // Public non-PII leaderboard collection: allows nickname players to create/update
+    // their own validated score record without requiring account login.
     match /leaderboard/{entryId} {
       allow get: if isValidId(entryId);
-      allow list: if resource.data.bestLevel >= 0
-        && resource.data.bestLevel <= 200;
+      allow list: if resource.data.maxLevel >= 0
+        && resource.data.maxLevel <= 200;
 
-      allow create: if isVerifiedUser()
-        && isValidId(entryId)
-        && entryId == request.auth.uid
+      allow create: if isValidId(entryId)
         && isValidLeaderboardEntry(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
-        && isValidId(entryId)
-        && entryId == request.auth.uid
+      allow update: if isValidId(entryId)
         && isValidLeaderboardEntry(incoming())
-        && incoming().ownerUid == existing().ownerUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'nickname',
-          'bestLevel',
-          'totalDeaths',
+          'name',
+          'maxLevel',
+          'deaths',
           'selectedChar',
           'updatedAt'
         ]);

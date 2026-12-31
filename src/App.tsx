@@ -72,11 +72,14 @@ export default function App() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [shuffleToast, setShuffleToast] = useState(false);
 
-  // Cloud Leaderboard & Auth states (instant localStorage cache + safe fallback when offline or >2s timeout)
+  // Cloud Leaderboard & Auth states (instant localStorage cache + 5s timeout + live status/errors)
   const [cloudEntries, setCloudEntries] = useState<LeaderboardEntry[]>(() => readCachedLeaderboard());
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<SimpleAuthUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const isAutostartUrl = useMemo(() => {
     try {
@@ -92,7 +95,7 @@ export default function App() {
   const anyBlockingModal =
     nicknameModalOpen || progressOpen || resetOpen || leaderboardOpen || hintOpen;
 
-  // Hydrate auth & leaderboard safely on mount (never blocks UI, 2s timeout)
+  // Hydrate auth, Safari mobile redirect result & leaderboard safely on mount (5s timeout, never blocks UI)
   useEffect(() => {
     let unsubBoard = () => {};
     let unsubAuth = () => {};
@@ -101,10 +104,23 @@ export default function App() {
       if (cancelled) return;
       try {
         void testConnection().catch(() => {});
-        unsubBoard = LeaderboardService.subscribe((rows, connected) => {
+        void LeaderboardService.consumeRedirectResult()
+          .then((res) => {
+            if (cancelled) return;
+            if (res.user) {
+              setAuthUser(res.user);
+              setAuthError(null);
+            } else if (res.error) {
+              setAuthError(res.error);
+              setLeaderboardOpen(true);
+            }
+          })
+          .catch(() => {});
+        unsubBoard = LeaderboardService.subscribe((rows, connected, errMsg) => {
           if (cancelled) return;
           setCloudEntries(rows);
           setCloudConnected(connected);
+          setCloudError(errMsg ?? null);
         });
         unsubAuth = subscribeAuthState((user) => {
           if (cancelled) return;
@@ -134,10 +150,11 @@ export default function App() {
   useEffect(() => {
     if (!leaderboardOpen) return;
     let cancelled = false;
-    const unsub = LeaderboardService.subscribe((rows, connected) => {
+    const unsub = LeaderboardService.subscribe((rows, connected, errMsg) => {
       if (cancelled) return;
       setCloudEntries(rows);
       setCloudConnected(connected);
+      setCloudError(errMsg ?? null);
     });
     return () => {
       cancelled = true;
@@ -149,27 +166,38 @@ export default function App() {
     };
   }, [leaderboardOpen]);
 
-  // Push latest personal best to Firestore whenever authenticated user logs in or improves score
-  useEffect(() => {
+  // Helper to push player profile/score immediately & reflect live Online/error status
+  const syncScoreToCloud = async (payload: {
+    nickname: string;
+    bestLevel: number;
+    totalDeaths: number;
+    selectedChar: GameHudSnapshot['selectedChar'];
+  }) => {
+    if (!payload.nickname) return;
     try {
-      if (!authUser || !authUser.emailVerified || !hud.playerName) return;
-      if (hud.bestClearedLevel <= 0) return;
-      void LeaderboardService.pushScore({
-        nickname: hud.playerName,
-        bestLevel: hud.bestClearedLevel,
-        totalDeaths: hud.bestDeathsForRecord,
-        selectedChar: hud.selectedChar,
-      }).catch(() => {});
+      const result = await LeaderboardService.pushScore(payload);
+      if (result.ok) {
+        setCloudConnected(true);
+        setCloudError(null);
+      } else if (result.error) {
+        setCloudConnected(false);
+        setCloudError(result.error);
+      }
     } catch {
       // ignore offline sync error
     }
-  }, [
-    authUser,
-    hud.playerName,
-    hud.bestClearedLevel,
-    hud.bestDeathsForRecord,
-    hud.selectedChar,
-  ]);
+  };
+
+  // Push latest profile/score to Firestore whenever signed-in account changes or player name is ready
+  useEffect(() => {
+    if (!hud.playerName) return;
+    void syncScoreToCloud({
+      nickname: hud.playerName,
+      bestLevel: hud.bestClearedLevel,
+      totalDeaths: hud.bestDeathsForRecord,
+      selectedChar: hud.selectedChar,
+    });
+  }, [authUser?.uid]);
 
   // Keep hint modal & locked taunt closed when changing stages or leaving gameplay
   useEffect(() => {
@@ -214,17 +242,14 @@ export default function App() {
           setBooted(true);
         },
         (latestSave) => {
-          try {
-            if (latestSave.playerName && latestSave.bestClearedLevel > 0) {
-              void LeaderboardService.pushScore({
-                nickname: latestSave.playerName,
-                bestLevel: latestSave.bestClearedLevel,
-                totalDeaths: latestSave.bestDeathsForRecord,
-                selectedChar: latestSave.selectedChar,
-              }).catch(() => {});
-            }
-          } catch {
-            // ignore offline sync error
+          // Ghi trực tiếp lên Firestore NGAY khi nhập biệt danh xong (kể cả màn 0) và mỗi khi qua màn
+          if (latestSave.playerName) {
+            void syncScoreToCloud({
+              nickname: latestSave.playerName,
+              bestLevel: latestSave.bestClearedLevel,
+              totalDeaths: latestSave.bestDeathsForRecord,
+              selectedChar: latestSave.selectedChar,
+            });
           }
         }
       );
@@ -281,21 +306,30 @@ export default function App() {
 
   const handleSignIn = async () => {
     setAuthBusy(true);
+    setAuthError(null);
     try {
-      const user = await LeaderboardService.signInGoogle();
-      if (user) {
-        setAuthUser(user);
+      const result = await LeaderboardService.signInGoogle();
+      if (result.redirected) {
+        setIsRedirecting(true);
+        return;
       }
-      if (user && user.emailVerified && hud.playerName) {
-        await LeaderboardService.pushScore({
-          nickname: hud.playerName,
-          bestLevel: hud.bestClearedLevel,
-          totalDeaths: hud.bestDeathsForRecord,
-          selectedChar: hud.selectedChar,
-        });
+      if (result.error) {
+        setAuthError(result.error);
+        return;
+      }
+      if (result.user) {
+        setAuthUser(result.user);
+        if (hud.playerName) {
+          await syncScoreToCloud({
+            nickname: hud.playerName,
+            bestLevel: hud.bestClearedLevel,
+            totalDeaths: hud.bestDeathsForRecord,
+            selectedChar: hud.selectedChar,
+          });
+        }
       }
     } catch {
-      // ignore sign-in errors gracefully
+      setAuthError('Không thể bắt đầu đăng nhập Google. Vui lòng thử lại.');
     } finally {
       setAuthBusy(false);
     }
@@ -303,11 +337,12 @@ export default function App() {
 
   const handleSignOut = async () => {
     setAuthBusy(true);
+    setAuthError(null);
     try {
       await LeaderboardService.signOutUser();
       setAuthUser(null);
     } catch {
-      // ignore sign-out errors gracefully
+      setAuthError('Đăng xuất thất bại. Vui lòng thử lại.');
     } finally {
       setAuthBusy(false);
     }
@@ -421,6 +456,9 @@ export default function App() {
         open={leaderboardOpen}
         entries={leaderboardData.entries}
         mode={leaderboardData.mode}
+        syncError={cloudError}
+        authError={authError}
+        isRedirecting={isRedirecting}
         authUserEmail={authUser?.email ?? null}
         authBusy={authBusy}
         onSignIn={handleSignIn}

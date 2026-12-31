@@ -8,11 +8,12 @@ import rawConfig from '../firebase-applet-config.json';
  * ------------------------------------------------------------------------
  * Nạp cấu hình dự án Firebase mới từ `firebase-applet-config.json`.
  * Toàn bộ tác vụ Firebase đều được nạp lười (lazy dynamic import), bọc trong
- * `withTimeout(..., 2000)` (giới hạn chờ tối đa 2 giây) và `try-catch`:
- * nếu quá 2 giây, mất mạng, bị chặn cookie/storage trong iframe hoặc lỗi cấu hình,
- * game lập tức dùng `localStorage` + dữ liệu dự phòng và không bao giờ treo/trắng màn hình.
+ * `withTimeout(..., 5000)` (giới hạn chờ 5 giây để đảm bảo kịp ghi dữ liệu)
+ * và `try-catch`: nếu quá thời gian, mất mạng, bị chặn cookie/storage trong iframe
+ * hoặc lỗi cấu hình, game lập tức dùng `localStorage` + dữ liệu dự phòng và
+ * không bao giờ treo/trắng màn hình.
  */
-export const FIREBASE_TIMEOUT_MS = 2000;
+export const FIREBASE_TIMEOUT_MS = 5000;
 
 const safeRaw = (rawConfig && typeof rawConfig === 'object' ? rawConfig : {}) as Partial<{
   apiKey: string;
@@ -85,10 +86,85 @@ const EMPTY_BUNDLE: FirebaseBundle = {
 let bundlePromise: Promise<FirebaseBundle> | null = null;
 let cachedBundle: FirebaseBundle = EMPTY_BUNDLE;
 let lastFailedAt = 0;
-const RETRY_COOLDOWN_MS = 10000;
+const RETRY_COOLDOWN_MS = 4000;
 
 /**
- * Bọc bất kỳ Promise nào với giới hạn thời gian chờ tối đa (mặc định 2000ms).
+ * Phát hiện trình duyệt di động (đặc biệt Safari iPhone / iPadOS) để dùng
+ * `signInWithRedirect` thay vì `signInWithPopup` vốn hay bị chặn popup.
+ */
+export function isMobileOrIosBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobile = /Android|webOS|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+  return isIos || isMobile;
+}
+
+/**
+ * Chuyển mã lỗi Firebase Auth sang thông báo tiếng Việt dễ hiểu cho người chơi.
+ */
+export function formatAuthErrorVi(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const msg = err instanceof Error ? err.message : String(err);
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Trình duyệt đang chặn cửa sổ bật lên (popup). Hãy thử lại hoặc cho phép popup.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Tên miền này chưa được cấp phép trong Firebase Auth (Authorized domains).';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Phương thức đăng nhập Google chưa được bật trong Firebase Console.';
+  }
+  if (code === 'auth/network-request-failed' || msg.includes('Timeout')) {
+    return 'Lỗi mạng hoặc quá thời gian chờ (5 giây) khi kết nối Google.';
+  }
+  if (code === 'auth/web-storage-unsupported' || code === 'auth/missing-initial-state') {
+    return 'Trình duyệt đang chặn cookie/bộ nhớ phiên khi chuyển hướng đăng nhập (hãy tắt chặn cookie hoặc mở ngoài khung nhúng).';
+  }
+  if (code) {
+    return `Đăng nhập Google thất bại (${code}).`;
+  }
+  return `Đăng nhập Google thất bại: ${msg.slice(0, 120)}`;
+}
+
+/**
+ * Chuyển mã lỗi Firestore sang thông báo ngắn gọn tiếng Việt dễ kiểm tra.
+ */
+export function formatFirestoreErrorVi(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const msg = err instanceof Error ? err.message : String(err);
+
+  if (msg.includes('Timeout')) {
+    return 'Quá thời gian chờ 5 giây khi ghi/đọc Firestore.';
+  }
+  if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+    return 'Bị từ chối quyền ghi Firestore (permission-denied).';
+  }
+  if (code === 'unavailable' || msg.includes('offline')) {
+    return 'Không thể kết nối máy chủ Firestore (mất mạng / offline).';
+  }
+  if (code === 'resource-exhausted' || msg.includes('Quota exceeded')) {
+    return 'Đã hết hạn mức ghi/đọc Firestore miễn phí hôm nay.';
+  }
+  if (code === 'failed-precondition') {
+    return 'Thiếu chỉ mục Firestore (failed-precondition).';
+  }
+  if (code) {
+    return `Lỗi Firestore (${code}).`;
+  }
+  return `Lỗi Firestore: ${msg.slice(0, 100)}`;
+}
+
+/**
+ * Bọc bất kỳ Promise nào với giới hạn thời gian chờ tối đa (mặc định 5000ms).
  * Tự động xóa timer khi hoàn tất để tránh rò rỉ bộ nhớ.
  */
 export function withTimeout<T>(
@@ -134,7 +210,7 @@ export function isFirebaseConfigured(): boolean {
 }
 
 /**
- * Lazy-loads and initializes Firebase inside timeout(2s) + try-catch so importing
+ * Lazy-loads and initializes Firebase inside timeout(5s) + try-catch so importing
  * or invoking this module can NEVER hang or crash React rendering.
  */
 export async function getFirebaseBundle(): Promise<FirebaseBundle> {
@@ -233,7 +309,7 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
   try {
     return await withTimeout(initTask, FIREBASE_TIMEOUT_MS, 'firebase-init');
   } catch (err) {
-    console.warn('Firebase init timed out (>2s) — using localStorage fallback:', err);
+    console.warn('Firebase init timed out (>5s) — using localStorage fallback:', err);
     lastFailedAt = Date.now();
     return EMPTY_BUNDLE;
   }
@@ -250,6 +326,44 @@ export function getCachedAuthUser(): SimpleAuthUser | null {
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Thu nhận kết quả sau khi trình duyệt di động (Safari iPhone) chuyển hướng
+ * quay lại từ `signInWithRedirect`.
+ */
+export async function consumeRedirectAuthResult(): Promise<{
+  user: SimpleAuthUser | null;
+  error: string | null;
+}> {
+  try {
+    const bundle = await getFirebaseBundle();
+    if (!bundle.auth) return { user: null, error: null };
+    const authMod = await withTimeout(
+      import('firebase/auth'),
+      FIREBASE_TIMEOUT_MS,
+      'getRedirectResult-import'
+    );
+    const result = await withTimeout(
+      authMod.getRedirectResult(bundle.auth),
+      FIREBASE_TIMEOUT_MS,
+      'getRedirectResult'
+    );
+    if (!result || !result.user) {
+      return { user: null, error: null };
+    }
+    return {
+      user: {
+        uid: result.user.uid,
+        email: result.user.email,
+        emailVerified: Boolean(result.user.emailVerified),
+      },
+      error: null,
+    };
+  } catch (err) {
+    console.warn('Google redirect result error:', err);
+    return { user: null, error: formatAuthErrorVi(err) };
   }
 }
 

@@ -6,6 +6,9 @@ interface Props {
   open: boolean;
   entries: LeaderboardEntry[];
   mode: LeaderboardMode;
+  syncError?: string | null;
+  authError?: string | null;
+  isRedirecting?: boolean;
   authUserEmail: string | null;
   authBusy: boolean;
   onSignIn: () => void;
@@ -17,6 +20,9 @@ export function LeaderboardModal({
   open,
   entries,
   mode,
+  syncError = null,
+  authError = null,
+  isRedirecting = false,
   authUserEmail,
   authBusy,
   onSignIn,
@@ -118,16 +124,30 @@ export function LeaderboardModal({
               </h2>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[#94A3B8]">
                 <span>Màn cao nhất → Chết ít nhất</span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-1.5 py-[1px] text-[9px] font-extrabold text-white">
-                  {mode === 'online' ? (
+                <span
+                  data-testid="leaderboard-connection-status"
+                  className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-[1px] text-[9px] font-extrabold ${
+                    mode === 'online' && !syncError
+                      ? 'border-[#4ADE80]/50 bg-[#4ADE80]/15 text-[#86EFAC]'
+                      : syncError
+                        ? 'border-[#F87171]/60 bg-[#EF4444]/15 text-[#FCA5A5]'
+                        : 'border-[#FACC15]/40 bg-[#FACC15]/10 text-[#FDE047]'
+                  }`}
+                >
+                  {mode === 'online' && !syncError ? (
                     <>
-                      <Cloud className="h-2.5 w-2.5 text-[#4ADE80]" />
-                      <span>Online</span>
+                      <span aria-hidden="true">🟢</span>
+                      <span>Đã kết nối Online</span>
+                    </>
+                  ) : syncError ? (
+                    <>
+                      <CloudOff className="h-2.5 w-2.5 text-[#F87171]" />
+                      <span>Lỗi đồng bộ</span>
                     </>
                   ) : (
                     <>
-                      <CloudOff className="h-2.5 w-2.5 text-[#FACC15]" />
-                      <span>Dự phòng</span>
+                      <Cloud className="h-2.5 w-2.5 text-[#FACC15]" />
+                      <span>Đang nối...</span>
                     </>
                   )}
                 </span>
@@ -144,6 +164,17 @@ export function LeaderboardModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Firestore Sync Error Banner (if read/write fails) */}
+        {syncError && (
+          <div
+            role="alert"
+            data-testid="leaderboard-sync-error"
+            className="shrink-0 rounded-xl border border-[#F87171]/60 bg-[#7F1D1D]/45 px-2.5 py-1.5 text-[11px] font-semibold text-[#FECACA]"
+          >
+            {syncError}
+          </div>
+        )}
 
         {/* Compact Top 1 - 2 - 3 Podium (always 3-col single row, small cups) */}
         <div className="grid shrink-0 grid-cols-3 items-end gap-1.5 pt-0.5 sm:gap-2.5">
@@ -208,6 +239,17 @@ export function LeaderboardModal({
           </div>
         </div>
 
+        {/* Auth Error Banner (if Google sign-in / redirect fails) */}
+        {authError && (
+          <div
+            role="alert"
+            data-testid="leaderboard-auth-error"
+            className="shrink-0 rounded-xl border border-[#FB923C]/60 bg-[#7C2D12]/50 px-2.5 py-1.5 text-[11px] font-semibold text-[#FED7AA]"
+          >
+            {authError}
+          </div>
+        )}
+
         {/* Compact Footer: Player Summary + Google Auth Sync */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px]">
           <div className="font-bold text-[#CBD5E1]">
@@ -236,11 +278,17 @@ export function LeaderboardModal({
             <button
               type="button"
               onClick={onSignIn}
-              disabled={authBusy}
-              className="flex items-center gap-1 rounded-lg border-2 border-[#162231] bg-[#4ADE80] px-2.5 py-1 text-[10px] font-extrabold text-[#162231] shadow-[0_2px_0_#162231] hover:bg-[#22c55e]"
+              disabled={authBusy || isRedirecting}
+              className="flex items-center gap-1 rounded-lg border-2 border-[#162231] bg-[#4ADE80] px-2.5 py-1 text-[10px] font-extrabold text-[#162231] shadow-[0_2px_0_#162231] hover:bg-[#22c55e] disabled:opacity-75"
             >
               <LogIn className="h-3 w-3" />
-              <span>{authBusy ? 'Đang nối...' : 'Đăng nhập Google'}</span>
+              <span>
+                {isRedirecting
+                  ? 'Đang chuyển hướng...'
+                  : authBusy
+                    ? 'Đang nối...'
+                    : 'Đăng nhập Google'}
+              </span>
             </button>
           )}
         </div>
