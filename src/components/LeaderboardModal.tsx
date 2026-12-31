@@ -1,4 +1,4 @@
-import { Cloud, CloudOff, LogIn, LogOut, Skull, Trophy, X } from 'lucide-react';
+import { Cloud, CloudOff, Skull, Trophy, X } from 'lucide-react';
 import { getRankTier, type LeaderboardEntry, type LeaderboardMode } from '../game/leaderboardService';
 import { TrophyCupCanvas } from './TrophyCupCanvas';
 
@@ -7,12 +7,7 @@ interface Props {
   entries: LeaderboardEntry[];
   mode: LeaderboardMode;
   syncError?: string | null;
-  authError?: string | null;
-  isRedirecting?: boolean;
-  authUserEmail: string | null;
-  authBusy: boolean;
-  onSignIn: () => void;
-  onSignOut: () => void;
+  onOpenRename: () => void;
   onClose: () => void;
 }
 
@@ -21,12 +16,7 @@ export function LeaderboardModal({
   entries,
   mode,
   syncError = null,
-  authError = null,
-  isRedirecting = false,
-  authUserEmail,
-  authBusy,
-  onSignIn,
-  onSignOut,
+  onOpenRename,
   onClose,
 }: Props) {
   if (!open) return null;
@@ -195,7 +185,7 @@ export function LeaderboardModal({
           </div>
         </div>
 
-        {/* Ultra-compact Horizontal Rows for #4 .. #100 (NO cups, NO big cards) */}
+        {/* Ultra-compact Horizontal Rows for #4 .. #100 */}
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           <div className="flex flex-col divide-y divide-white/5">
             {rest.map((entry, idx) => {
@@ -239,18 +229,7 @@ export function LeaderboardModal({
           </div>
         </div>
 
-        {/* Auth Error Banner (if Google sign-in / redirect fails) */}
-        {authError && (
-          <div
-            role="alert"
-            data-testid="leaderboard-auth-error"
-            className="shrink-0 rounded-xl border border-[#FB923C]/60 bg-[#7C2D12]/50 px-2.5 py-1.5 text-[11px] font-semibold text-[#FED7AA]"
-          >
-            {authError}
-          </div>
-        )}
-
-        {/* Compact Footer: Player Summary + Google Auth Sync */}
+        {/* Compact Footer: Player Rank Summary + Rename Button */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px]">
           <div className="font-bold text-[#CBD5E1]">
             {myEntry ? (
@@ -260,37 +239,18 @@ export function LeaderboardModal({
                 <strong className="text-[#FF6B81]">{myEntry.totalDeaths}</strong> chết
               </span>
             ) : (
-              <span>Vượt màn để ghi tên vào Top 100!</span>
+              <span>Nhập biệt danh để ghi tên vào Top 100!</span>
             )}
           </div>
 
-          {authUserEmail ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              disabled={authBusy}
-              className="flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-white/20"
-            >
-              <LogOut className="h-3 w-3" />
-              <span>Đăng xuất</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={authBusy || isRedirecting}
-              className="flex items-center gap-1 rounded-lg border-2 border-[#162231] bg-[#4ADE80] px-2.5 py-1 text-[10px] font-extrabold text-[#162231] shadow-[0_2px_0_#162231] hover:bg-[#22c55e] disabled:opacity-75"
-            >
-              <LogIn className="h-3 w-3" />
-              <span>
-                {isRedirecting
-                  ? 'Đang chuyển hướng...'
-                  : authBusy
-                    ? 'Đang nối...'
-                    : 'Đăng nhập Google'}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            data-testid="leaderboard-rename-btn"
+            onClick={onOpenRename}
+            className="flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#162231] bg-[#FFE169] px-2.5 py-1 text-[10px] font-extrabold text-[#162231] shadow-[0_2px_0_#162231] transition-transform hover:-translate-y-[1px] hover:bg-[#fde047] active:translate-y-[1px]"
+          >
+            <span>✏️ Đổi tên</span>
+          </button>
         </div>
       </div>
     </div>

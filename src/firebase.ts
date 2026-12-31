@@ -1,17 +1,14 @@
 import type { FirebaseApp } from 'firebase/app';
-import type { Auth, GoogleAuthProvider } from 'firebase/auth';
+import type { Auth } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import rawConfig from '../firebase-applet-config.json';
 
 /**
- * CẤU HÌNH FIREBASE CLOUD FIRESTORE MỚI (TRAP ZONE — Bảng Xếp Hạng Online)
- * ------------------------------------------------------------------------
- * Nạp cấu hình dự án Firebase mới từ `firebase-applet-config.json`.
- * Toàn bộ tác vụ Firebase đều được nạp lười (lazy dynamic import), bọc trong
- * `withTimeout(..., 5000)` (giới hạn chờ 5 giây để đảm bảo kịp ghi dữ liệu)
- * và `try-catch`: nếu quá thời gian, mất mạng, bị chặn cookie/storage trong iframe
- * hoặc lỗi cấu hình, game lập tức dùng `localStorage` + dữ liệu dự phòng và
- * không bao giờ treo/trắng màn hình.
+ * CẤU HÌNH FIREBASE CLOUD FIRESTORE & ĐĂNG NHẬP ẨN DANH NGẦM (TRAP ZONE)
+ * ----------------------------------------------------------------------
+ * Sử dụng `signInAnonymously(auth)` chạy ngầm kết hợp Biệt danh (Nickname):
+ * - Không popup, không redirect, không lỗi Authorized domains trên Safari iPhone.
+ * - Mọi thao tác đều bọc `try-catch` và `withTimeout(..., 5000)` để không bao giờ treo/trắng màn hình.
  */
 export const FIREBASE_TIMEOUT_MS = 5000;
 
@@ -50,21 +47,13 @@ export interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
   };
 }
 
 export interface SimpleAuthUser {
   uid: string;
-  email: string | null;
-  emailVerified: boolean;
+  isAnonymous: boolean;
 }
 
 export interface FirebaseBundle {
@@ -72,7 +61,6 @@ export interface FirebaseBundle {
   app: FirebaseApp | null;
   db: Firestore | null;
   auth: Auth | null;
-  googleProvider: GoogleAuthProvider | null;
 }
 
 const EMPTY_BUNDLE: FirebaseBundle = {
@@ -80,59 +68,13 @@ const EMPTY_BUNDLE: FirebaseBundle = {
   app: null,
   db: null,
   auth: null,
-  googleProvider: null,
 };
 
 let bundlePromise: Promise<FirebaseBundle> | null = null;
 let cachedBundle: FirebaseBundle = EMPTY_BUNDLE;
 let lastFailedAt = 0;
 const RETRY_COOLDOWN_MS = 4000;
-
-/**
- * Phát hiện trình duyệt di động (đặc biệt Safari iPhone / iPadOS) để dùng
- * `signInWithRedirect` thay vì `signInWithPopup` vốn hay bị chặn popup.
- */
-export function isMobileOrIosBrowser(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isIos =
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isMobile = /Android|webOS|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
-  return isIos || isMobile;
-}
-
-/**
- * Chuyển mã lỗi Firebase Auth sang thông báo tiếng Việt dễ hiểu cho người chơi.
- */
-export function formatAuthErrorVi(err: unknown): string {
-  const code =
-    err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
-  const msg = err instanceof Error ? err.message : String(err);
-
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
-  }
-  if (code === 'auth/popup-blocked') {
-    return 'Trình duyệt đang chặn cửa sổ bật lên (popup). Hãy thử lại hoặc cho phép popup.';
-  }
-  if (code === 'auth/unauthorized-domain') {
-    return 'Tên miền này chưa được cấp phép trong Firebase Auth (Authorized domains).';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Phương thức đăng nhập Google chưa được bật trong Firebase Console.';
-  }
-  if (code === 'auth/network-request-failed' || msg.includes('Timeout')) {
-    return 'Lỗi mạng hoặc quá thời gian chờ (5 giây) khi kết nối Google.';
-  }
-  if (code === 'auth/web-storage-unsupported' || code === 'auth/missing-initial-state') {
-    return 'Trình duyệt đang chặn cookie/bộ nhớ phiên khi chuyển hướng đăng nhập (hãy tắt chặn cookie hoặc mở ngoài khung nhúng).';
-  }
-  if (code) {
-    return `Đăng nhập Google thất bại (${code}).`;
-  }
-  return `Đăng nhập Google thất bại: ${msg.slice(0, 120)}`;
-}
+let anonSignInPromise: Promise<SimpleAuthUser | null> | null = null;
 
 /**
  * Chuyển mã lỗi Firestore sang thông báo ngắn gọn tiếng Việt dễ kiểm tra.
@@ -274,15 +216,11 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
       }
 
       let auth: Auth | null = null;
-      let googleProvider: GoogleAuthProvider | null = null;
       try {
         auth = authMod.getAuth(app);
-        googleProvider = new authMod.GoogleAuthProvider();
-        googleProvider.setCustomParameters({ prompt: 'select_account' });
       } catch (authErr) {
         console.warn('Firebase Auth init fallback mode:', authErr);
         auth = null;
-        googleProvider = null;
       }
 
       const bundle: FirebaseBundle = {
@@ -290,7 +228,6 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
         app,
         db,
         auth,
-        googleProvider,
       };
       cachedBundle = bundle;
       lastFailedAt = 0;
@@ -321,8 +258,7 @@ export function getCachedAuthUser(): SimpleAuthUser | null {
     if (!u) return null;
     return {
       uid: u.uid,
-      email: u.email,
-      emailVerified: Boolean(u.emailVerified),
+      isAnonymous: Boolean(u.isAnonymous),
     };
   } catch {
     return null;
@@ -330,41 +266,59 @@ export function getCachedAuthUser(): SimpleAuthUser | null {
 }
 
 /**
- * Thu nhận kết quả sau khi trình duyệt di động (Safari iPhone) chuyển hướng
- * quay lại từ `signInWithRedirect`.
+ * Đăng nhập Ẩn danh ngầm (`signInAnonymously`) để cấp `uid` duy nhất cho thiết bị.
+ * An toàn tuyệt đối: bọc `try-catch` + timeout 5 giây; nếu Anonymous Auth chưa được
+ * bật trong Firebase Console hoặc mất mạng thì trả về `null` để fallback mượt mà.
  */
-export async function consumeRedirectAuthResult(): Promise<{
-  user: SimpleAuthUser | null;
-  error: string | null;
-}> {
-  try {
-    const bundle = await getFirebaseBundle();
-    if (!bundle.auth) return { user: null, error: null };
-    const authMod = await withTimeout(
-      import('firebase/auth'),
-      FIREBASE_TIMEOUT_MS,
-      'getRedirectResult-import'
-    );
-    const result = await withTimeout(
-      authMod.getRedirectResult(bundle.auth),
-      FIREBASE_TIMEOUT_MS,
-      'getRedirectResult'
-    );
-    if (!result || !result.user) {
-      return { user: null, error: null };
-    }
-    return {
-      user: {
-        uid: result.user.uid,
-        email: result.user.email,
-        emailVerified: Boolean(result.user.emailVerified),
-      },
-      error: null,
-    };
-  } catch (err) {
-    console.warn('Google redirect result error:', err);
-    return { user: null, error: formatAuthErrorVi(err) };
+export async function ensureAnonymousUser(): Promise<SimpleAuthUser | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
   }
+  const existing = getCachedAuthUser();
+  if (existing) return existing;
+  if (anonSignInPromise) {
+    try {
+      return await withTimeout(anonSignInPromise, FIREBASE_TIMEOUT_MS, 'anon-pending');
+    } catch {
+      return null;
+    }
+  }
+
+  const task = (async (): Promise<SimpleAuthUser | null> => {
+    try {
+      const bundle = await getFirebaseBundle();
+      if (!bundle.auth) return null;
+      if (bundle.auth.currentUser) {
+        return {
+          uid: bundle.auth.currentUser.uid,
+          isAnonymous: Boolean(bundle.auth.currentUser.isAnonymous),
+        };
+      }
+      const authMod = await withTimeout(
+        import('firebase/auth'),
+        FIREBASE_TIMEOUT_MS,
+        'anon-auth-import'
+      );
+      const cred = await withTimeout(
+        authMod.signInAnonymously(bundle.auth),
+        FIREBASE_TIMEOUT_MS,
+        'signInAnonymously'
+      );
+      if (!cred.user) return null;
+      return {
+        uid: cred.user.uid,
+        isAnonymous: Boolean(cred.user.isAnonymous),
+      };
+    } catch (err) {
+      console.warn('Silent anonymous auth fallback (check Console Anonymous provider):', err);
+      return null;
+    } finally {
+      anonSignInPromise = null;
+    }
+  })();
+
+  anonSignInPromise = task;
+  return task;
 }
 
 export function subscribeAuthState(
@@ -396,8 +350,7 @@ export function subscribeAuthState(
           }
           onUser({
             uid: user.uid,
-            email: user.email,
-            emailVerified: Boolean(user.emailVerified),
+            isAnonymous: Boolean(user.isAnonymous),
           });
         },
         (err) => {
@@ -438,15 +391,7 @@ export function handleFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: currentUser?.uid,
-      email: currentUser?.email,
-      emailVerified: currentUser?.emailVerified,
       isAnonymous: currentUser?.isAnonymous,
-      tenantId: currentUser?.tenantId,
-      providerInfo:
-        currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
     },
     operationType,
     path,

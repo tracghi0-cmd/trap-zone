@@ -38,9 +38,15 @@ service cloud.firestore {
       ];
     }
 
+    function matchesOwner(entryId, data) {
+      return (request.auth != null && entryId == request.auth.uid && data.uid == request.auth.uid)
+        || (request.auth == null && data.uid == entryId);
+    }
+
     function isValidLeaderboardEntry(data) {
       return data.keys().hasAll([
-          'name',
+          'uid',
+          'nickname',
           'maxLevel',
           'deaths',
           'selectedChar',
@@ -48,16 +54,19 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'name',
+          'uid',
+          'nickname',
           'maxLevel',
           'deaths',
           'selectedChar',
           'createdAt',
           'updatedAt'
         ])
-        && data.name is string
-        && data.name.size() >= 1
-        && data.name.size() <= 10
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.nickname is string
+        && data.nickname.size() >= 1
+        && data.nickname.size() <= 10
         && data.maxLevel is int
         && data.maxLevel >= 0
         && data.maxLevel <= 200
@@ -70,8 +79,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Public non-PII leaderboard collection: allows nickname players to create/update
-    // their own validated score record without requiring account login.
+    // Public non-PII leaderboard collection keyed by anonymous Firebase UID (or device fallback ID).
     match /leaderboard/{entryId} {
       allow get: if isValidId(entryId);
       allow list: if resource.data.maxLevel >= 0
@@ -79,15 +87,18 @@ service cloud.firestore {
 
       allow create: if isValidId(entryId)
         && isValidLeaderboardEntry(incoming())
+        && matchesOwner(entryId, incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(entryId)
         && isValidLeaderboardEntry(incoming())
+        && matchesOwner(entryId, incoming())
+        && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name',
+          'nickname',
           'maxLevel',
           'deaths',
           'selectedChar',

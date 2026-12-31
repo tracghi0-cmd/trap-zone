@@ -2,10 +2,17 @@
   "entities": {
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Public non-PII high score record for a player on the TRAP ZONE global leaderboard (supports nickname-only saves without requiring login).",
+      "description": "Public non-PII high score record for a player on the TRAP ZONE global leaderboard using silent Anonymous Auth + Nickname.",
       "type": "object",
       "properties": {
-        "name": {
+        "uid": {
+          "type": "string",
+          "description": "Unique anonymous Firebase UID (or stable device ID fallback).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
           "type": "string",
           "description": "Player display nickname (1 to 10 characters).",
           "minLength": 1,
@@ -48,7 +55,8 @@
         }
       },
       "required": [
-        "name",
+        "uid",
+        "nickname",
         "maxLevel",
         "deaths",
         "selectedChar",
@@ -62,7 +70,7 @@
       "schema": {
         "$ref": "#/entities/LeaderboardEntry"
       },
-      "description": "Global TRAP ZONE leaderboard storing one compact non-PII document per player ID (device ID or Google UID)."
+      "description": "Global TRAP ZONE leaderboard storing one compact non-PII document per anonymous player UID."
     }
   }
 }

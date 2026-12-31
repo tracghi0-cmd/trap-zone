@@ -1,13 +1,11 @@
 import {
-  consumeRedirectAuthResult,
+  ensureAnonymousUser,
   FIREBASE_CONFIG,
   FIREBASE_TIMEOUT_MS,
-  formatAuthErrorVi,
   formatFirestoreErrorVi,
   getFirebaseBundle,
   handleFirestoreError,
   isFirebaseConfigured,
-  isMobileOrIosBrowser,
   OperationType,
   withTimeout,
   type SimpleAuthUser,
@@ -17,7 +15,7 @@ import type { CharacterId } from './types';
 
 export { FIREBASE_CONFIG, isFirebaseConfigured };
 
-/** Khóa bộ nhớ đệm BXH & mã người chơi riêng của dự án TRAP ZONE mới. */
+/** Khóa bộ nhớ đệm BXH & mã thiết bị dự phòng của TRAP ZONE. */
 export const LEADERBOARD_CACHE_KEY = 'trap_zone_leaderboard_cache_v3';
 export const PLAYER_DOC_ID_KEY = 'trap_zone_player_doc_id_v1';
 export const LEADERBOARD_TARGET_SIZE = 100;
@@ -41,12 +39,6 @@ export interface PushScoreResult {
   status: 'online' | 'error';
   error?: string;
   docId?: string;
-}
-
-export interface SignInResult {
-  user: SimpleAuthUser | null;
-  redirected: boolean;
-  error: string | null;
 }
 
 export type RankTier = {
@@ -80,8 +72,7 @@ function sanitizeDocId(value: string): string {
 }
 
 /**
- * Tạo hoặc đọc mã định danh ổn định của thiết bị để người chơi nhập biệt danh
- * là lưu ngay lên Firestore mà không đè điểm của người chơi khác trùng tên.
+ * Mã định danh ổn định trên thiết bị (dùng dự phòng nếu Anonymous Auth chưa bật ở Console).
  */
 export function getOrCreatePlayerDocId(): string {
   try {
@@ -264,8 +255,7 @@ const CORE_MOCK_NAMES: string[] = [
 ];
 
 /**
- * Danh sách 100 cao thủ mẫu tiếng Việt chân thực cho chế độ dự phòng thông minh
- * (tự động lấp đầy bảng Top 100 khi dữ liệu thật từ Firestore còn ít, mất mạng hoặc timeout > 5s).
+ * Danh sách 100 cao thủ mẫu tiếng Việt cho chế độ dự phòng thông minh.
  */
 export const MOCK_MASTERS: LeaderboardEntry[] = CORE_MOCK_NAMES.map((nickname, i) => {
   const bestLevel =
@@ -292,9 +282,9 @@ export const MOCK_MASTERS: LeaderboardEntry[] = CORE_MOCK_NAMES.map((nickname, i
 });
 
 /**
- * Quy tắc xếp hạng nghiêm ngặt:
+ * Quy tắc xếp hạng:
  * 1. Màn cao nhất đạt được (giảm dần)
- * 2. Tổng số lần chết (tăng dần — qua nhiều màn mà chết ít nhất đứng Top 1!)
+ * 2. Tổng số lần chết (tăng dần)
  * 3. Tên người chơi (A-Z) để giữ thứ tự ổn định.
  */
 export function sortLeaderboardEntries(entries: LeaderboardEntry[]): LeaderboardEntry[] {
@@ -306,7 +296,7 @@ export function sortLeaderboardEntries(entries: LeaderboardEntry[]): Leaderboard
 }
 
 /**
- * Kết hợp dữ liệu Cloud thật (hoặc cache localStorage) + điểm hiện tại của người chơi + dữ liệu mẫu
+ * Kết hợp dữ liệu Cloud thật + điểm hiện tại của người chơi + dữ liệu mẫu
  * để luôn hiển thị đủ Top 100 người chơi.
  */
 export function mergeLeaderboardEntries(
@@ -393,8 +383,15 @@ export function mergeLeaderboardEntries(
 
 export class LeaderboardService {
   /**
-   * Đọc Bảng Xếp Hạng từ Firebase Firestore (`name`, `maxLevel`, `deaths`, `selectedChar`, `updatedAt`).
-   * Luôn phản hồi ngay bằng cache localStorage, giới hạn chờ 5 giây và báo rõ lỗi nếu thất bại.
+   * Đăng nhập ẩn danh ngầm để lấy `uid` duy nhất cho thiết bị hiện tại.
+   */
+  public static async ensureAnonymousSession(): Promise<SimpleAuthUser | null> {
+    return ensureAnonymousUser();
+  }
+
+  /**
+   * Đọc Bảng Xếp Hạng từ Firebase Firestore (`uid`, `nickname`, `maxLevel`, `deaths`, `selectedChar`, `updatedAt`).
+   * Đọc tương thích cả dữ liệu cũ (`name` / `bestLevel` / `totalDeaths`) nếu có.
    */
   public static subscribe(
     onUpdate: (cloudEntries: LeaderboardEntry[], connected: boolean, error?: string | null) => void
@@ -468,10 +465,10 @@ export class LeaderboardService {
         snapshot.forEach((snap) => {
           const data = snap.data();
           const rawName =
-            typeof data.name === 'string'
-              ? data.name
-              : typeof data.nickname === 'string'
-                ? data.nickname
+            typeof data.nickname === 'string'
+              ? data.nickname
+              : typeof data.name === 'string'
+                ? data.name
                 : '';
           const rawMaxLevel =
             typeof data.maxLevel === 'number'
@@ -515,8 +512,9 @@ export class LeaderboardService {
   }
 
   /**
-   * Ghi trực tiếp hồ sơ/điểm người chơi (`name`, `maxLevel`, `deaths`, `selectedChar`, `updatedAt`)
-   * lên Firebase Firestore KHÔNG bắt buộc đăng nhập Google. Timeout 5 giây + try-catch toàn phần.
+   * Tự động gọi `signInAnonymously` ngầm lấy `uid` duy nhất (hoặc mã thiết bị dự phòng nếu
+   * Anonymous Auth chưa bật trong Firebase Console), sau đó ghi trực tiếp
+   * `{ uid, nickname, maxLevel, deaths, selectedChar, createdAt, updatedAt }` lên Firestore.
    */
   public static async pushScore(payload: {
     nickname: string;
@@ -549,6 +547,7 @@ export class LeaderboardService {
     }
 
     try {
+      const anonUser = await ensureAnonymousUser();
       const bundle = await getFirebaseBundle();
       if (!bundle.db) {
         return {
@@ -564,17 +563,27 @@ export class LeaderboardService {
         'pushScore-import'
       );
 
-      // Ưu tiên UID Google nếu đã đăng nhập, ngược lại dùng mã định danh ổn định của thiết bị
-      const targetDocId = sanitizeDocId(bundle.auth?.currentUser?.uid || deviceDocId);
-      const path = `leaderboard/${targetDocId}`;
-      const ref = doc(bundle.db, 'leaderboard', targetDocId);
+      const targetUid = sanitizeDocId(anonUser?.uid || bundle.auth?.currentUser?.uid || deviceDocId);
+      const path = `leaderboard/${targetUid}`;
+      const ref = doc(bundle.db, 'leaderboard', targetUid);
+
+      if (targetUid !== deviceDocId) {
+        upsertLocalLeaderboardEntry({
+          id: targetUid,
+          nickname: cleanName,
+          bestLevel: cleanLevel,
+          totalDeaths: cleanDeaths,
+          selectedChar: cleanChar,
+        });
+      }
 
       try {
         const snap = await withTimeout(getDoc(ref), FIREBASE_TIMEOUT_MS, 'pushScore-getDoc');
         if (!snap.exists()) {
           await withTimeout(
             setDoc(ref, {
-              name: cleanName,
+              uid: targetUid,
+              nickname: cleanName,
               maxLevel: cleanLevel,
               deaths: cleanDeaths,
               selectedChar: cleanChar,
@@ -603,7 +612,7 @@ export class LeaderboardService {
             (cleanLevel === prevLevel && cleanDeaths < prevDeaths);
           await withTimeout(
             updateDoc(ref, {
-              name: cleanName,
+              nickname: cleanName,
               maxLevel: shouldImprove ? cleanLevel : prevLevel,
               deaths: shouldImprove ? cleanDeaths : prevDeaths,
               selectedChar: cleanChar,
@@ -613,7 +622,7 @@ export class LeaderboardService {
             'pushScore-updateDoc'
           );
         }
-        return { ok: true, status: 'online', docId: targetDocId };
+        return { ok: true, status: 'online', docId: targetUid };
       } catch (writeErr) {
         handleFirestoreError(writeErr, OperationType.WRITE, path);
         return { ok: false, status: 'error', error: formatFirestoreErrorVi(writeErr) };
@@ -621,81 +630,6 @@ export class LeaderboardService {
     } catch (err) {
       console.warn('Leaderboard pushScore fallback (>5s or error):', err);
       return { ok: false, status: 'error', error: formatFirestoreErrorVi(err) };
-    }
-  }
-
-  /**
-   * Đăng nhập Google tương thích thiết bị:
-   * - Safari iPhone / di động: dùng `signInWithRedirect` (tránh bị chặn popup).
-   * - Máy tính: dùng `signInWithPopup` nhanh gọn.
-   */
-  public static async signInGoogle(): Promise<SignInResult> {
-    try {
-      const bundle = await getFirebaseBundle();
-      if (!bundle.auth || !bundle.googleProvider) {
-        return {
-          user: null,
-          redirected: false,
-          error: 'Dịch vụ xác thực Google chưa sẵn sàng (kiểm tra kết nối hoặc cấu hình Firebase).',
-        };
-      }
-      const authMod = await withTimeout(
-        import('firebase/auth'),
-        FIREBASE_TIMEOUT_MS,
-        'signIn-import'
-      );
-
-      if (isMobileOrIosBrowser()) {
-        await authMod.signInWithRedirect(bundle.auth, bundle.googleProvider);
-        return { user: null, redirected: true, error: null };
-      }
-
-      const res = await authMod.signInWithPopup(bundle.auth, bundle.googleProvider);
-      if (!res.user) {
-        return {
-          user: null,
-          redirected: false,
-          error: 'Không nhận được thông tin tài khoản từ Google.',
-        };
-      }
-      return {
-        user: {
-          uid: res.user.uid,
-          email: res.user.email,
-          emailVerified: Boolean(res.user.emailVerified),
-        },
-        redirected: false,
-        error: null,
-      };
-    } catch (err) {
-      console.warn('Google sign-in failed:', err);
-      return {
-        user: null,
-        redirected: false,
-        error: formatAuthErrorVi(err),
-      };
-    }
-  }
-
-  public static async consumeRedirectResult(): Promise<{
-    user: SimpleAuthUser | null;
-    error: string | null;
-  }> {
-    return consumeRedirectAuthResult();
-  }
-
-  public static async signOutUser(): Promise<void> {
-    try {
-      const bundle = await getFirebaseBundle();
-      if (!bundle.auth) return;
-      const { signOut } = await withTimeout(
-        import('firebase/auth'),
-        FIREBASE_TIMEOUT_MS,
-        'signOut-import'
-      );
-      await withTimeout(signOut(bundle.auth), FIREBASE_TIMEOUT_MS, 'signOut');
-    } catch (err) {
-      console.warn('Sign-out error:', err);
     }
   }
 }
