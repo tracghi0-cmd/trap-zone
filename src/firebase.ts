@@ -209,8 +209,7 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
       } catch {
         try {
           db = firestoreMod.getFirestore(app, FIREBASE_CONFIG.firestoreDatabaseId);
-        } catch (dbErr) {
-          console.warn('Firestore init fallback mode:', dbErr);
+        } catch {
           db = null;
         }
       }
@@ -218,8 +217,7 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
       let auth: Auth | null = null;
       try {
         auth = authMod.getAuth(app);
-      } catch (authErr) {
-        console.warn('Firebase Auth init fallback mode:', authErr);
+      } catch {
         auth = null;
       }
 
@@ -232,8 +230,7 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
       cachedBundle = bundle;
       lastFailedAt = 0;
       return bundle;
-    } catch (err) {
-      console.warn('Firebase disabled — running in safe localStorage fallback mode:', err);
+    } catch {
       cachedBundle = EMPTY_BUNDLE;
       lastFailedAt = Date.now();
       return EMPTY_BUNDLE;
@@ -245,8 +242,7 @@ export async function getFirebaseBundle(): Promise<FirebaseBundle> {
   bundlePromise = initTask;
   try {
     return await withTimeout(initTask, FIREBASE_TIMEOUT_MS, 'firebase-init');
-  } catch (err) {
-    console.warn('Firebase init timed out (>5s) — using localStorage fallback:', err);
+  } catch {
     lastFailedAt = Date.now();
     return EMPTY_BUNDLE;
   }
@@ -309,8 +305,7 @@ export async function ensureAnonymousUser(): Promise<SimpleAuthUser | null> {
         uid: cred.user.uid,
         isAnonymous: Boolean(cred.user.isAnonymous),
       };
-    } catch (err) {
-      console.warn('Silent anonymous auth fallback (check Console Anonymous provider):', err);
+    } catch {
       return null;
     } finally {
       anonSignInPromise = null;
@@ -353,13 +348,11 @@ export function subscribeAuthState(
             isAnonymous: Boolean(user.isAnonymous),
           });
         },
-        (err) => {
-          console.warn('Auth listener fallback:', err);
+        () => {
           if (!cancelled) onUser(null);
         }
       );
-    } catch (err) {
-      console.warn('subscribeAuthState fallback:', err);
+    } catch {
       if (!cancelled) onUser(null);
     }
   })();
@@ -396,7 +389,6 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.warn('Firestore fallback (safe):', JSON.stringify(errInfo));
   return errInfo;
 }
 

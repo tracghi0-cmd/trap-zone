@@ -1,4 +1,15 @@
+import {
+  canRecordStageWin,
+  signSave,
+  verifyAndHealSave,
+  writeVerifiedCheckpoint,
+} from './antiCheat';
 import { audio } from './audio';
+import {
+  drawBiomeSkyBackdrop,
+  drawBiomeWeatherParticles,
+  getBiomeForStage,
+} from './biomes';
 import { createGiantEvent, updateGiantEvent } from './giantComedy';
 import { getLevelById, LEVELS } from './levels';
 import {
@@ -39,33 +50,43 @@ import type {
   TrailPoint,
   WorldState,
 } from './types';
-import { PLAYER_SCALE, WORLD_H, WORLD_W } from './types';
+import { WORLD_H, WORLD_W } from './types';
 
 const MAX_TRAIL = 10;
 
 const MAX_PARTICLES = 280;
 
-function loadSave(): PersistedSave {
+function loadSave(): { save: PersistedSave; tampered: boolean } {
   try {
     const rawV2 = localStorage.getItem(SAVE_STORAGE_KEY);
     if (rawV2) {
-      return migrateSave(JSON.parse(rawV2), LEVELS.length);
+      const parsed = JSON.parse(rawV2) as Record<string, unknown>;
+      const rawHadSig = typeof parsed?.sig === 'string';
+      const migrated = migrateSave(parsed, LEVELS.length);
+      const checked = verifyAndHealSave(migrated, rawHadSig);
+      if (checked.tampered) {
+        saveProgress(checked.save);
+      }
+      return checked;
     }
     const rawLegacy = localStorage.getItem(LEGACY_SAVE_STORAGE_KEY);
     if (rawLegacy) {
-      const migrated = migrateSave(JSON.parse(rawLegacy), LEVELS.length);
+      const migrated = signSave(migrateSave(JSON.parse(rawLegacy), LEVELS.length));
       saveProgress(migrated);
-      return migrated;
+      return { save: migrated, tampered: false };
     }
   } catch {
     // ignore storage errors
   }
-  return createDefaultSave(LEVELS.length);
+  const fresh = signSave(createDefaultSave(LEVELS.length));
+  return { save: fresh, tampered: false };
 }
 
 function saveProgress(data: PersistedSave): void {
   try {
-    localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data));
+    const signed = signSave(data);
+    localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(signed));
+    writeVerifiedCheckpoint(signed);
   } catch {
     // ignore quota errors
   }
@@ -76,6 +97,7 @@ export class TrollPlatformerEngine {
   private ctx: CanvasRenderingContext2D;
   private onHudChange: (snapshot: GameHudSnapshot) => void;
   private onScoreSync?: (save: PersistedSave) => void;
+  private onAntiCheatAlert?: (message: string) => void;
 
   private rafId = 0;
   private lastTime = 0;
@@ -91,6 +113,7 @@ export class TrollPlatformerEngine {
   private tauntText = '';
   private lastDeathCause = '';
   private inputBlocked = false;
+  private securityLocked = false;
 
   private state: WorldState;
   private particles: Particle[] = [];
@@ -115,12 +138,12 @@ export class TrollPlatformerEngine {
   private backHoldUntil = 0;
   private resizeObserver: ResizeObserver | null = null;
   private jumpReleaseTimer: number | null = null;
-  private lastLoopErrorAt = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
     onHudChange: (snapshot: GameHudSnapshot) => void,
-    onScoreSync?: (save: PersistedSave) => void
+    onScoreSync?: (save: PersistedSave) => void,
+    onAntiCheatAlert?: (message: string) => void
   ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -128,8 +151,15 @@ export class TrollPlatformerEngine {
     this.ctx = context;
     this.onHudChange = onHudChange;
     this.onScoreSync = onScoreSync;
+    this.onAntiCheatAlert = onAntiCheatAlert;
 
-    this.save = loadSave();
+    const loaded = loadSave();
+    this.save = loaded.save;
+    if (loaded.tampered) {
+      this.onAntiCheatAlert?.(
+        'Anti-Cheat phát hiện dữ liệu lưu bất thường và đã khôi phục mốc hợp lệ gần nhất.'
+      );
+    }
     this.levelId = clamp(this.save.currentLevel || 1, 1, LEVELS.length);
     audio.muted = this.save.muted;
 
@@ -195,16 +225,11 @@ export class TrollPlatformerEngine {
 
   private createWorld(levelId: number): WorldState {
     const spec = getLevelById(levelId);
-    const basePlayerW = 58;
-    const basePlayerH = 78;
-    const playerW = Math.round(basePlayerW * PLAYER_SCALE);
-    const playerH = Math.round(basePlayerH * PLAYER_SCALE);
-    const spawnFeetY = spec.spawnY + basePlayerH;
     const player: Player = {
       x: spec.spawnX,
-      y: spawnFeetY - playerH,
-      w: playerW,
-      h: playerH,
+      y: spec.spawnY,
+      w: 58,
+      h: 78,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -485,6 +510,13 @@ export class TrollPlatformerEngine {
       this.input.jumpHeld = false;
       this.input.leftHeld = false;
       this.input.rightHeld = false;
+    }
+  }
+
+  public setSecurityLocked(locked: boolean): void {
+    this.securityLocked = locked;
+    if (locked) {
+      this.onBlur();
     }
   }
 
@@ -878,7 +910,15 @@ export class TrollPlatformerEngine {
   };
 
   private winStage = (): void => {
-    if (this.phase !== 'playing' || this.pendingStageClear) return;
+    if (this.phase !== 'playing' || this.pendingStageClear || this.securityLocked) return;
+    // Anti-Cheat: chỉ chấp nhận tăng từng bước +1 khi chạm cửa đích hợp lệ với thời gian >= 0.8s
+    if (!canRecordStageWin(this.levelId, this.save.unlockedLevel, this.elapsedSec)) {
+      this.onAntiCheatAlert?.(
+        'Phát hiện thời gian qua màn bất thường — điểm không được gửi lên Bảng Xếp Hạng.'
+      );
+      this.restartLevel();
+      return;
+    }
     this.state.player.wonStage = true;
     this.state.player.expression = 'celebrate';
     this.state.fakeSkipVisible = false;
@@ -889,23 +929,24 @@ export class TrollPlatformerEngine {
       this.save.clearedLevels.sort((a, b) => a - b);
     }
 
-    // Unlock the next sequential display stage & save auto-resume cursor
-    const nextStage = Math.min(LEVELS.length, this.levelId + 1);
+    // Unlock only the next sequential display stage (+1) & save auto-resume cursor
+    const nextStage = Math.min(LEVELS.length, Math.min(this.save.unlockedLevel + 1, this.levelId + 1));
     if (nextStage > this.save.unlockedLevel) {
       this.save.unlockedLevel = nextStage;
     }
     this.save.currentLevel = nextStage;
 
-    // Update personal leaderboard best record (higher stage wins, ties broken by fewer deaths)
+    // Update personal leaderboard best record (only +1 max step above previous record)
+    const allowedBest = Math.min(this.levelId, this.save.bestClearedLevel + 1);
     if (
       isBetterRecord(
-        this.levelId,
+        allowedBest,
         this.save.totalDeaths,
         this.save.bestClearedLevel,
         this.save.bestDeathsForRecord
       )
     ) {
-      this.save.bestClearedLevel = this.levelId;
+      this.save.bestClearedLevel = allowedBest;
       this.save.bestDeathsForRecord = this.save.totalDeaths;
     }
 
@@ -949,13 +990,12 @@ export class TrollPlatformerEngine {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
     try {
-      this.tick(dt);
-      this.draw();
-    } catch (err) {
-      if (now - this.lastLoopErrorAt > 2000) {
-        this.lastLoopErrorAt = now;
-        console.warn('Game frame error recovered safely:', err);
+      if (!this.securityLocked) {
+        this.tick(dt);
       }
+      this.draw();
+    } catch {
+      // Silently recover frame errors without exposing internal diagnostics to console
     }
 
     this.rafId = requestAnimationFrame(this.loop);
@@ -1372,17 +1412,24 @@ export class TrollPlatformerEngine {
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const outerGrad = ctx.createLinearGradient(0, 0, 0, ch);
-    outerGrad.addColorStop(0, this.state.palette.skyTop);
-    outerGrad.addColorStop(0.75, this.state.palette.skyBottom);
-    outerGrad.addColorStop(1, this.state.palette.hillNear);
-    ctx.fillStyle = outerGrad;
-    ctx.fillRect(0, 0, cw, ch);
+    const biome = getBiomeForStage(this.levelId);
+    drawBiomeSkyBackdrop(ctx, biome, this.state.time, cw, ch);
 
-    // Strict UNIFORM SCALE (scaleX === scaleY): 100% chiều ngang màn chơi (0..1920) nằm trọn trên màn hình dọc, KHÔNG cắt 2 đầu, KHÔNG kéo dãn trục Y!
-    const scale = Math.min(cw / WORLD_W, ch / WORLD_H);
+    // Tách biệt hoàn toàn tọa độ logic gốc (1920x1080) khỏi tỷ lệ vẽ hiển thị (scaleX === scaleY):
+    // - Màn hình dọc: scale = canvas.width / WORLD_W, neo sàn chơi chính nằm gọn ngay phía trên cụm nút ← → NHẢY
+    // - Màn hình ngang: giữ trọn khung 1920x1080 căn giữa
+    const isPortrait = ch > cw;
+    const scale = isPortrait ? cw / WORLD_W : Math.min(cw / WORLD_W, ch / WORLD_H);
     const ox = (cw - WORLD_W * scale) / 2;
-    const oy = (ch - WORLD_H * scale) / 2;
+    let oy = (ch - WORLD_H * scale) / 2;
+    if (isPortrait) {
+      const rect = this.canvas.getBoundingClientRect();
+      const dpr = rect.width > 0 ? cw / rect.width : Math.min(window.devicePixelRatio || 1, 2);
+      const cssH = rect.height > 0 ? rect.height : ch / dpr;
+      // Chừa đúng chiều cao cụm nút điều khiển dưới (← → NHẢY + safe-area) để sàn chơi nằm gọn ngay phía trên
+      const controlsReserveCss = clamp(cssH * 0.088, 66, 86);
+      oy = Math.max(0, ch - controlsReserveCss * dpr - WORLD_H * scale);
+    }
 
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
@@ -1395,9 +1442,16 @@ export class TrollPlatformerEngine {
       this.save.totalDeaths,
       this.phase === 'title',
       this.trail,
-      WORLD_W / 2
+      WORLD_W / 2,
+      this.levelId
     );
 
+    ctx.restore();
+
+    // Screen-space atmospheric weather particles (rain, snow, fireflies, leaves, birds, volcano embers)
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawBiomeWeatherParticles(ctx, biome, this.state.time, cw, ch);
     ctx.restore();
   }
 }

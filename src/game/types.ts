@@ -1,7 +1,8 @@
 export const WORLD_W = 1920;
 export const WORLD_H = 1080;
-export const PLAYER_SCALE = 1.4;
-export const GIANT_SCALE = 0.5;
+/** Draw-only sprite scales (do NOT apply to physics hitboxes) */
+export const PLAYER_DRAW_SCALE = 1.3;
+export const BOSS_DRAW_SCALE = 0.6;
 
 export type CharacterId =
   | 'blob'

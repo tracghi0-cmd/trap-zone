@@ -47,6 +47,12 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    esbuild: {
+      drop:
+        process.env.NODE_ENV === 'production'
+          ? (['console', 'debugger'] as Array<'console' | 'debugger'>)
+          : [],
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

@@ -32,6 +32,7 @@ function hasAdjacentSameGroup(order: readonly number[]): boolean {
   }
   return false;
 }
+export const MIN_NICKNAME_LENGTH = 2;
 export const MAX_NICKNAME_LENGTH = 10;
 export const SAVE_STORAGE_KEY = 'nhay_di_cung_save_v2';
 export const LEGACY_SAVE_STORAGE_KEY = 'nhay_di_cung_save_v1';
@@ -56,6 +57,8 @@ export interface PersistedSave {
   muted: boolean;
   /** Counts how many times player shuffled maps. */
   shuffleCount: number;
+  /** Optional anti-tamper signature for local progression integrity. */
+  sig?: string;
 }
 
 const VALID_CHARS = new Set<CharacterId>([
@@ -101,6 +104,64 @@ export function getActualLevelId(levelOrder: number[], displayStage: number): nu
   return levelOrder[safeIdx] ?? 1;
 }
 
+const PROFANITY_TOKENS = [
+  'dm',
+  'dmm',
+  'dkm',
+  'dcm',
+  'vcl',
+  'vkl',
+  'vl',
+  'cl',
+  'cc',
+  'lon',
+  'buoi',
+  'cac',
+  'dit',
+  'du',
+  'deo',
+  'chich',
+  'ngu',
+  'fuck',
+  'shit',
+  'bitch',
+  'dick',
+  'cock',
+  'pussy',
+  'asshole',
+  'nigger',
+  'faggot',
+  'admin',
+];
+
+function stripDiacriticsLower(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[0@]/g, 'o')
+    .replace(/[1!]/g, 'i')
+    .replace(/[3]/g, 'e')
+    .replace(/[4]/g, 'a')
+    .replace(/[5$]/g, 's');
+}
+
+export function containsProfanity(raw: string): boolean {
+  const norm = stripDiacriticsLower(raw).replace(/[^a-z0-9\s]/g, ' ');
+  const compact = norm.replace(/\s+/g, '');
+  const words = norm.split(/\s+/).filter(Boolean);
+  for (const bad of PROFANITY_TOKENS) {
+    if (bad.length <= 2) {
+      if (words.includes(bad)) return true;
+    } else if (words.includes(bad) || compact.includes(bad)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function sanitizeNickname(raw: string): string {
   const normalized = raw.replace(/\s+/g, ' ').trim();
   // Slice by Unicode code points so Vietnamese accented chars are never broken
@@ -109,6 +170,7 @@ export function sanitizeNickname(raw: string): string {
 
 export function validateNickname(raw: string): { ok: boolean; value: string; error?: string } {
   const cleaned = sanitizeNickname(raw);
+  const len = Array.from(cleaned).length;
   if (!cleaned) {
     return {
       ok: false,
@@ -116,11 +178,25 @@ export function validateNickname(raw: string): { ok: boolean; value: string; err
       error: 'Vui lòng nhập biệt danh trước khi vào chơi!',
     };
   }
-  if (Array.from(cleaned).length > MAX_NICKNAME_LENGTH) {
+  if (len < MIN_NICKNAME_LENGTH) {
+    return {
+      ok: false,
+      value: cleaned,
+      error: `Biệt danh phải có ít nhất ${MIN_NICKNAME_LENGTH} ký tự!`,
+    };
+  }
+  if (len > MAX_NICKNAME_LENGTH) {
     return {
       ok: false,
       value: Array.from(cleaned).slice(0, MAX_NICKNAME_LENGTH).join(''),
       error: `Biệt danh tối đa ${MAX_NICKNAME_LENGTH} ký tự thôi nhé!`,
+    };
+  }
+  if (containsProfanity(cleaned)) {
+    return {
+      ok: false,
+      value: cleaned,
+      error: 'Biệt danh chứa từ ngữ chưa phù hợp, hãy đổi tên khác nhé!',
     };
   }
   return { ok: true, value: cleaned };
@@ -202,6 +278,7 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
     clearedLevels,
     muted: Boolean(p.muted),
     shuffleCount: rawShuffleCount,
+    ...(typeof p.sig === 'string' ? { sig: p.sig } : {}),
   };
 }
 

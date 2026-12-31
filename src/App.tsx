@@ -12,6 +12,7 @@ import {
   testConnection,
   type SimpleAuthUser,
 } from './firebase';
+import { startAntiTamperGuard } from './game/antiCheat';
 import { TrollPlatformerEngine } from './game/engine';
 import { isGiantLevel } from './game/giantComedy';
 import {
@@ -71,6 +72,8 @@ export default function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [shuffleToast, setShuffleToast] = useState(false);
+  const [securityLocked, setSecurityLocked] = useState(false);
+  const [antiCheatToast, setAntiCheatToast] = useState<string | null>(null);
 
   // Cloud Leaderboard & Silent Anonymous Auth states (instant localStorage cache + 5s timeout)
   const [cloudEntries, setCloudEntries] = useState<LeaderboardEntry[]>(() => readCachedLeaderboard());
@@ -90,7 +93,7 @@ export default function App() {
   const needsFirstNickname = splashDone && booted && !hud.playerName && !isAutostartUrl;
   const nicknameModalOpen = needsFirstNickname || renameOpen;
   const anyBlockingModal =
-    nicknameModalOpen || progressOpen || resetOpen || leaderboardOpen || hintOpen;
+    securityLocked || nicknameModalOpen || progressOpen || resetOpen || leaderboardOpen || hintOpen;
 
   // Hydrate silent anonymous auth & leaderboard safely on mount (5s timeout, never blocks UI)
   useEffect(() => {
@@ -111,8 +114,8 @@ export default function App() {
           if (cancelled) return;
           setAuthUser(user);
         });
-      } catch (err) {
-        console.warn('Cloud leaderboard init fallback:', err);
+      } catch {
+        // Silent safe fallback to local leaderboard cache
       }
     }, 0);
     return () => {
@@ -217,7 +220,21 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [shuffleToast]);
 
-  // Freeze canvas physics & keyboard input whenever any modal dialog is open
+  useEffect(() => {
+    if (!antiCheatToast) return;
+    const t = window.setTimeout(() => setAntiCheatToast(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [antiCheatToast]);
+
+  // Desktop-only right-click / F12 / DevTools shield (auto-unlocks when DevTools closes)
+  useEffect(() => {
+    return startAntiTamperGuard((locked) => {
+      setSecurityLocked(locked);
+      engineRef.current?.setSecurityLocked(locked);
+    });
+  }, []);
+
+  // Freeze canvas physics & keyboard input whenever any modal dialog or security lock is active
   useEffect(() => {
     engineRef.current?.setInputBlocked(anyBlockingModal);
   }, [anyBlockingModal]);
@@ -244,11 +261,13 @@ export default function App() {
               selectedChar: latestSave.selectedChar,
             });
           }
+        },
+        (alertMessage) => {
+          setAntiCheatToast(alertMessage);
         }
       );
       engineRef.current = engine;
-    } catch (err) {
-      console.warn('Game engine mount fallback:', err);
+    } catch {
       setBooted(true);
     }
     return () => {
@@ -310,6 +329,7 @@ export default function App() {
       {hud.phase === 'title' ? (
         <TitleOverlay
           hud={hud}
+          locked={needsFirstNickname}
           onStart={(lvl) => engineRef.current?.startGame(lvl)}
           onSelectChar={(id) => engineRef.current?.selectCharacter(id)}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -360,6 +380,16 @@ export default function App() {
           className="animate-taunt-pop pointer-events-none fixed left-1/2 top-24 z-[60] w-[min(90vw,360px)] rounded-2xl border-[3px] border-[#162231] bg-[#4ADE80] px-5 py-3 text-center font-display text-lg font-extrabold text-[#162231] shadow-[0_6px_0_#162231]"
         >
           Đã đảo ngẫu nhiên 200 màn chơi mới! Về Màn 1 chiến thôi!
+        </div>
+      )}
+
+      {/* Anti-Cheat Bot self-healing notice */}
+      {antiCheatToast && (
+        <div
+          role="alert"
+          className="animate-taunt-pop pointer-events-none fixed left-1/2 top-16 z-[70] w-[min(92vw,420px)] rounded-2xl border-[3px] border-[#162231] bg-[#FEF08A] px-4 py-2.5 text-center text-xs font-extrabold text-[#162231] shadow-[0_5px_0_#162231] sm:text-sm"
+        >
+          🛡️ {antiCheatToast}
         </div>
       )}
 
@@ -417,6 +447,25 @@ export default function App() {
 
       {!splashDone && (
         <SplashLoadingScreen onComplete={() => setSplashDone(true)} />
+      )}
+
+      {/* Desktop Anti-Cheat DevTools Shield (auto-unlocks once DevTools is closed) */}
+      {securityLocked && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0B0619] p-6 text-center"
+        >
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-3xl border-[3px] border-[#FACC15] bg-[#160D2B] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.65)]">
+            <div className="text-4xl">🛡️</div>
+            <h2 className="font-display text-2xl font-extrabold leading-snug text-[#FFE169]">
+              Hệ thống Anti-Cheat TRAP ZONE đã khóa phiên làm việc!
+            </h2>
+            <p className="text-sm font-semibold text-[#E2E8F0]">
+              Phát hiện bảng kiểm tra trình duyệt (DevTools) đang mở. Vui lòng đóng DevTools để tự động tiếp tục trò chơi.
+            </p>
+          </div>
+        </div>
       )}
     </main>
   );

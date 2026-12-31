@@ -10,7 +10,8 @@ import {
   withTimeout,
   type SimpleAuthUser,
 } from '../firebase';
-import { sanitizeNickname } from './progression';
+import { firebasePushLimiter } from './antiCheat';
+import { sanitizeNickname, validateNickname } from './progression';
 import type { CharacterId } from './types';
 
 export { FIREBASE_CONFIG, isFirebaseConfigured };
@@ -539,6 +540,14 @@ export class LeaderboardService {
       selectedChar: cleanChar,
     });
 
+    // Chặn gửi tên/điểm gian lận hoặc spam làm quá tải Firestore
+    if (!validateNickname(cleanName).ok || cleanLevel < 0 || cleanLevel > 200) {
+      return { ok: false, status: 'error', error: 'Dữ liệu điểm không hợp lệ.' };
+    }
+    if (!firebasePushLimiter.canPushNow()) {
+      return { ok: true, status: 'online', docId: deviceDocId };
+    }
+
     if (!isFirebaseConfigured()) {
       return { ok: false, status: 'error', error: 'Chưa có cấu hình Firebase Firestore.' };
     }
@@ -628,7 +637,6 @@ export class LeaderboardService {
         return { ok: false, status: 'error', error: formatFirestoreErrorVi(writeErr) };
       }
     } catch (err) {
-      console.warn('Leaderboard pushScore fallback (>5s or error):', err);
       return { ok: false, status: 'error', error: formatFirestoreErrorVi(err) };
     }
   }

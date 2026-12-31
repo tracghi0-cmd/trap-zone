@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Sparkles, UserCheck, X } from 'lucide-react';
-import { MAX_NICKNAME_LENGTH, validateNickname } from '../game/progression';
+import { MAX_NICKNAME_LENGTH, MIN_NICKNAME_LENGTH, validateNickname } from '../game/progression';
 import type { CharacterId } from '../game/types';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -84,7 +84,7 @@ export function NicknameModal({
             Tên bạn là gì?
           </h2>
           <p className="mt-1 text-xs font-bold text-[#64748b]">
-            Tên này sẽ lưu tự động và vinh danh trên Bảng Xếp Hạng!
+            Từ {MIN_NICKNAME_LENGTH}–{MAX_NICKNAME_LENGTH} ký tự · Tự động lưu lên Bảng Xếp Hạng!
           </p>
         </div>
 
@@ -95,20 +95,25 @@ export function NicknameModal({
               autoFocus
               value={value}
               onChange={(e) => {
-                const sliced = Array.from(e.target.value).slice(0, MAX_NICKNAME_LENGTH).join('');
+                const cleanedLeading = e.target.value.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+                const sliced = Array.from(cleanedLeading).slice(0, MAX_NICKNAME_LENGTH).join('');
                 setValue(sliced);
                 if (error) setError('');
               }}
-              placeholder="Ví dụ: BéNgáoPRO"
-              maxLength={MAX_NICKNAME_LENGTH * 2}
+              placeholder="Ví dụ: GàPro99"
+              maxLength={MAX_NICKNAME_LENGTH}
               data-testid="nickname-input"
-              aria-label="Nhập biệt danh tối đa 10 ký tự"
+              aria-label="Nhập biệt danh từ 2 đến 10 ký tự"
               className="w-full select-text rounded-2xl border-[3px] border-[#162231] bg-[#F8FAFC] px-4 py-3 pr-14 font-display text-xl font-extrabold text-[#162231] outline-none placeholder:font-sans placeholder:text-sm placeholder:font-semibold placeholder:text-[#94A3B8] focus:bg-[#FEF9C3]"
               style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
             />
             <span
               className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-extrabold tabular-nums ${
-                charCount >= MAX_NICKNAME_LENGTH ? 'text-[#FF4D5A]' : 'text-[#64748b]'
+                charCount >= MAX_NICKNAME_LENGTH
+                  ? 'text-[#FF4D5A]'
+                  : charCount < MIN_NICKNAME_LENGTH
+                    ? 'text-[#D97706]'
+                    : 'text-[#16A34A]'
               }`}
             >
               {charCount}/{MAX_NICKNAME_LENGTH}

@@ -1,7 +1,7 @@
 import { audio } from './audio';
 import { aabbOverlap, clamp, HAZARD_HITBOX_SCALE, shrinkRect } from './physics';
 import {
-  GIANT_SCALE,
+  BOSS_DRAW_SCALE,
   type GiantDropItem,
   type GiantEventState,
   type GiantPhysicsTwist,
@@ -358,8 +358,8 @@ export function updateGiantEvent(
           const offset = (i - (count - 1) / 2) * 190;
           const dx = clamp(g.warnX + offset, 330, 1530);
           const floorY = getFloorYAt(state, dx);
-          const pw = Math.round(80 * GIANT_SCALE);
-          const ph = Math.round(72 * GIANT_SCALE);
+          const pw = 80;
+          const ph = 72;
           const drop: GiantDropItem = {
             id: `poop_${g.cycleCount}_${i}`,
             kind: 'poop',
@@ -460,8 +460,8 @@ export function updateGiantEvent(
         for (let i = 0; i < count; i++) {
           const mx = clamp(startX + i * (count >= 4 ? 220 : 275), 360, 1500);
           const my = getFloorYAt(state, mx);
-          const mw = Math.round(68 * GIANT_SCALE);
-          const mh = Math.round(46 * GIANT_SCALE);
+          const mw = 68;
+          const mh = 46;
           g.drops.push({
             id: `mine_${g.cycleCount}_${i}`,
             kind: 'mine',
@@ -1035,9 +1035,9 @@ export function renderGiantBackground(
   if (!g) return;
 
   ctx.save();
-  const sx = (1 + g.squish * 0.16) * GIANT_SCALE;
-  const sy = (1 - g.squish * 0.14) * GIANT_SCALE;
-  // Giữ tâm bàn chân (y = +62) chạm sát mặt đất khi thu nhỏ Người Khổng Lồ xuống đúng 50%
+  const sx = (1 + g.squish * 0.16) * BOSS_DRAW_SCALE;
+  const sy = (1 - g.squish * 0.14) * BOSS_DRAW_SCALE;
+  // Chỉ thu nhỏ hình vẽ Người Khổng Lồ xuống 0.6x ngay tại bước vẽ, giữ nguyên gốc chân (y = +62) chạm mặt đất
   ctx.translate(g.x, g.y + 62);
   ctx.scale(g.facing * sx, sy);
   ctx.translate(0, -62);

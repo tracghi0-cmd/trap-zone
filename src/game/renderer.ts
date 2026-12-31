@@ -1,3 +1,9 @@
+import {
+  drawBiomeCelestial,
+  drawSurfaceFlora25D,
+  drawUndergroundStrata25D,
+  getBiomeForStage,
+} from './biomes';
 import { drawCharacter } from './characters';
 import { renderGiantBackground, renderGiantForeground } from './giantComedy';
 import { renderExtendedWorldVisuals } from './renderer51to100';
@@ -17,7 +23,7 @@ import type {
   WorldHazardProp,
   WorldState,
 } from './types';
-import { PLAYER_SCALE, WORLD_H, WORLD_W } from './types';
+import { PLAYER_DRAW_SCALE, WORLD_H, WORLD_W } from './types';
 
 const INK = '#162231';
 const EXTRUDE_X = 18;
@@ -31,55 +37,25 @@ export function renderGameWorld(
   deaths: number,
   isTitleMode: boolean,
   trail?: TrailPoint[],
-  viewCenterX?: number
+  viewCenterX?: number,
+  displayStage?: number
 ): void {
   const pal = state.palette;
   const overlayCx = viewCenterX ?? WORLD_W / 2;
+  const stageNum = displayStage ?? state.levelId;
+  const biome = getBiomeForStage(stageNum);
 
-  // Screen-space seamless sky gradient already fills the entire Canvas (top to bottom with zero hard cut!).
-  // Here we draw atmospheric sun, rays, extra-tall clouds, and extended distant hills seamlessly.
+  // Screen-space seamless biome sky gradient already fills the entire Canvas (zero hard cut!).
+  // Celestial sun/moon + rotating glow + rain lightning inside world space.
+  drawBiomeCelestial(ctx, biome, state.cameraX, state.time);
 
-  // Subtle sun & atmospheric rays
-  const sunX = 1520 - state.cameraX * 0.04;
-  const sunY = 195;
-  ctx.save();
-  ctx.translate(sunX, sunY);
-  const rayGrad = ctx.createRadialGradient(0, 0, 40, 0, 0, 320);
-  rayGrad.addColorStop(0, 'rgba(255, 252, 220, 0.72)');
-  rayGrad.addColorStop(0.5, 'rgba(255, 240, 175, 0.18)');
-  rayGrad.addColorStop(1, 'rgba(255, 240, 175, 0)');
-  ctx.fillStyle = rayGrad;
-  ctx.beginPath();
-  ctx.arc(0, 0, 320, 0, Math.PI * 2);
-  ctx.fill();
+  // Parallax clouds tinted by current weather biome
+  drawClouds(ctx, state.cameraX, state.time, biome.cloudTint);
 
-  // Rotating soft sunbeams
-  ctx.rotate(state.time * 0.08);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  for (let i = 0; i < 8; i++) {
-    ctx.rotate(Math.PI / 4);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(-28, -360);
-    ctx.lineTo(28, -360);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // Solid sun disc
-  ctx.fillStyle = pal.sunColor;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 74, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Parallax clouds
-  drawClouds(ctx, state.cameraX, state.time);
-
-  // Parallax hills (3 depth layers)
-  drawHillLayer(ctx, state.cameraX * 0.08, 760, 130, 520, pal.hillFar, 0.78);
-  drawHillLayer(ctx, state.cameraX * 0.18, 835, 110, 410, pal.hillMid, 0.88);
-  drawHillLayer(ctx, state.cameraX * 0.32, 910, 88, 320, pal.hillNear, 0.96);
+  // Parallax hills (3 depth layers tinted to current biome)
+  drawHillLayer(ctx, state.cameraX * 0.08, 760, 130, 520, biome.hillFar, 0.78);
+  drawHillLayer(ctx, state.cameraX * 0.18, 835, 110, 410, biome.hillMid, 0.88);
+  drawHillLayer(ctx, state.cameraX * 0.32, 910, 88, 320, biome.hillNear, 0.96);
 
   // Camera shake + flip/mirror transforms (Stage 8!)
   const shakePow = state.shakeTrauma * state.shakeTrauma;
@@ -114,6 +90,9 @@ export function renderGameWorld(
     }
   }
 
+  // Dragon Boy 2.5D underground strata filling 100% of the lower screen behind controls
+  drawUndergroundStrata25D(ctx, biome, state.platforms, state.time, stageNum);
+
   // Group 2: Người Khổng Lồ Tấu Hài & Bẫy Mùi Hương (hậu cảnh 2.5D + bóng đen cảnh báo)
   renderGiantBackground(ctx, state);
 
@@ -131,6 +110,9 @@ export function renderGameWorld(
   for (const plat of state.platforms) {
     drawPlatform25D(ctx, plat, pal);
   }
+
+  // Surface flora (swaying grass tufts, wildflowers, bushes, stone milestones & snow caps)
+  drawSurfaceFlora25D(ctx, biome, state.platforms, state.spikes, state.goal, state.time, stageNum);
 
   // Coins
   for (const coin of state.coins) {
@@ -203,7 +185,7 @@ export function renderGameWorld(
     const p = state.player;
     const sizeScale = p.inflateScale * (p.shrunk ? 0.56 : 1);
     const fatStretchX = 1 + p.fatness * 0.42;
-    const visualScale = PLAYER_SCALE * sizeScale;
+    const visualScale = PLAYER_DRAW_SCALE * sizeScale;
     const shadowY = findShadowY(p.x + p.w / 2, p.y + p.h, state.platforms, state.gravityDir);
     if (shadowY !== null && state.gravityDir === 1) {
       drawGroundShadow(ctx, p.x + p.w / 2, shadowY, p.y + p.h, 38 * visualScale * fatStretchX);
@@ -254,13 +236,13 @@ export function renderGameWorld(
     ctx.restore();
 
     if (p.chiliRocket) {
-      drawEarSteam(ctx, p.x + p.w / 2, p.y + 24 * PLAYER_SCALE, state.time);
+      drawEarSteam(ctx, p.x + p.w / 2, p.y + p.h - 54 * PLAYER_DRAW_SCALE, state.time);
     }
     if (p.dizzyTimer > 0) {
-      drawDizzyStars(ctx, p.x + p.w / 2, p.y - 14, state.time);
+      drawDizzyStars(ctx, p.x + p.w / 2, p.y + p.h - 78 * PLAYER_DRAW_SCALE - 14, state.time);
     }
     if (p.inBubble) {
-      drawPlayerBubble(ctx, p.x + p.w / 2, p.y + p.h / 2, 54 * PLAYER_SCALE);
+      drawPlayerBubble(ctx, p.x + p.w / 2, p.y + p.h - 39 * PLAYER_DRAW_SCALE, 54 * PLAYER_DRAW_SCALE);
     }
     if (p.sleepTimer > 0) {
       ctx.save();
@@ -269,7 +251,7 @@ export function renderGameWorld(
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
       ctx.textAlign = 'center';
-      const zy = p.y - 24 - ((state.time * 40) % 28);
+      const zy = p.y + p.h - 78 * PLAYER_DRAW_SCALE - 24 - ((state.time * 40) % 28);
       ctx.strokeText('Zzz...', p.x + p.w / 2 + 18, zy);
       ctx.fillText('Zzz...', p.x + p.w / 2 + 18, zy);
       ctx.restore();
@@ -281,7 +263,7 @@ export function renderGameWorld(
       ctx.globalAlpha = 0.55;
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.ellipse(p.x + p.w / 2, p.y + p.h + 10, 18 * PLAYER_SCALE, 5 * PLAYER_SCALE, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + p.w / 2, p.y + p.h + 10, 18 * PLAYER_DRAW_SCALE, 5 * PLAYER_DRAW_SCALE, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -341,10 +323,10 @@ export function renderGameWorld(
 
   ctx.restore();
 
-  // Screen flash on death/impact
+  // Screen flash on death/impact (covers extended portrait sky & bottom seamlessly)
   if (state.flashAlpha > 0.01) {
     ctx.fillStyle = `rgba(255, 255, 255, ${state.flashAlpha})`;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(-1200, -3400, WORLD_W + 2400, WORLD_H + 6800);
   }
 
   // Fake Lag spinner drawn on screen during Stage 12 freeze!
@@ -432,21 +414,32 @@ export function renderGameWorld(
   }
 }
 
-function drawClouds(ctx: CanvasRenderingContext2D, camX: number, time: number): void {
+function drawClouds(
+  ctx: CanvasRenderingContext2D,
+  camX: number,
+  time: number,
+  tint = 'rgba(255, 255, 255, 0.82)'
+): void {
   const clouds = [
     { x: 180, y: 150, s: 1.1 },
     { x: 660, y: 230, s: 0.85 },
     { x: 1120, y: 130, s: 1.3 },
     { x: 1620, y: 260, s: 0.95 },
     { x: 2040, y: 175, s: 1.15 },
-    // Mây tầng cao giúp mở rộng bầu trời mượt mà trên điện thoại dọc
+    // Mây tầng cao giúp mở rộng bầu trời mượt mà phủ kín điện thoại dọc
     { x: 340, y: -260, s: 1.35 },
     { x: 1080, y: -460, s: 1.2 },
     { x: 1680, y: -220, s: 1.05 },
     { x: 520, y: -760, s: 1.25 },
     { x: 1420, y: -880, s: 1.15 },
+    { x: 240, y: -1280, s: 1.3 },
+    { x: 980, y: -1520, s: 1.15 },
+    { x: 1740, y: -1360, s: 1.2 },
+    { x: 640, y: -1960, s: 1.35 },
+    { x: 1360, y: -2260, s: 1.25 },
+    { x: 300, y: -2520, s: 1.1 },
   ];
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  ctx.fillStyle = tint;
   clouds.forEach((c, idx) => {
     const x = ((c.x - camX * 0.06 + time * (8 + idx * 1.5)) % 2400 + 2400) % 2400 - 240;
     const y = c.y;

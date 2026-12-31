@@ -16,6 +16,7 @@ import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   hud: GameHudSnapshot;
+  locked?: boolean;
   onStart: (levelId: number) => void;
   onSelectChar: (id: CharacterId) => void;
   onToggleMute: () => void;
@@ -27,6 +28,7 @@ interface Props {
 
 export function TitleOverlay({
   hud,
+  locked = false,
   onStart,
   onSelectChar,
   onToggleMute,
@@ -61,16 +63,17 @@ export function TitleOverlay({
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 pb-[max(34px,calc(32px+env(safe-area-inset-bottom)))] sm:p-5 sm:pb-10">
       {/* Top Bar: Nickname badge (left) + Utility icons (right) with animated RGB LED borders */}
-      <div className="flex w-full items-start justify-between gap-1.5 sm:gap-2">
+      <div className={`flex w-full items-start justify-between gap-1.5 sm:gap-2 ${locked ? 'pointer-events-none opacity-65' : ''}`}>
         <button
           type="button"
+          disabled={locked}
           data-testid="title-player-name"
           onClick={(e) => {
             e.currentTarget.blur();
-            onOpenRename();
+            if (!locked) onOpenRename();
           }}
           aria-label="Đổi biệt danh người chơi"
-          className="rgb-led-btn pointer-events-auto flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] [--btn-bg:#fffdf7] sm:h-11 sm:px-3.5 sm:text-sm"
+          className="rgb-led-btn pointer-events-auto flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#fffdf7] sm:h-11 sm:px-3.5 sm:text-sm"
         >
           <span className="max-w-[96px] truncate font-display text-sm sm:max-w-[130px] sm:text-base">
             {hud.playerName || 'Đặt tên'}
@@ -81,13 +84,14 @@ export function TitleOverlay({
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
+            disabled={locked}
             data-testid="title-leaderboard-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onOpenLeaderboard();
+              if (!locked) onOpenLeaderboard();
             }}
             aria-label="Bảng xếp hạng Top Cao Thủ"
-            className="rgb-led-btn flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] [--btn-bg:#FFE169] sm:h-11 sm:px-3"
+            className="rgb-led-btn flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#FFE169] sm:h-11 sm:px-3"
           >
             <Trophy className="h-4 w-4 text-[#B45309]" />
             <span className="hidden sm:inline">Top 100</span>
@@ -95,13 +99,14 @@ export function TitleOverlay({
 
           <button
             type="button"
+            disabled={locked}
             data-testid="title-progress-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onOpenProgress();
+              if (!locked) onOpenProgress();
             }}
             aria-label="Bản đồ tiến trình 200 màn"
-            className="rgb-led-btn flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] [--btn-bg:#fffdf7] sm:h-11 sm:px-3"
+            className="rgb-led-btn flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#fffdf7] sm:h-11 sm:px-3"
           >
             <ClipboardList className="h-4 w-4 text-[#0369A1]" />
             <span className="hidden sm:inline">Tiến trình</span>
@@ -209,20 +214,21 @@ export function TitleOverlay({
               {hud.bestClearedLevel > 0 ? ` · Kỷ lục: Màn ${hud.bestClearedLevel}` : ''}
             </span>
           </div>
-          <div className="grid max-h-[34vh] grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 sm:max-h-none sm:grid-cols-6 sm:gap-2">
+          <div className={`grid max-h-[34vh] grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 sm:max-h-none sm:grid-cols-6 sm:gap-2 ${locked ? 'pointer-events-none opacity-65' : ''}`}>
             {CHARACTERS.map((char) => {
               const selected = hud.selectedChar === char.id;
               return (
                 <button
                   key={char.id}
                   type="button"
+                  disabled={locked}
                   onClick={(e) => {
                     e.currentTarget.blur();
-                    onSelectChar(char.id);
+                    if (!locked) onSelectChar(char.id);
                   }}
                   aria-pressed={selected}
                   aria-label={`Chọn nhân vật ${char.name}`}
-                  className={`flex flex-col items-center justify-between rounded-xl border-2 px-1 py-1.5 transition-transform ${
+                  className={`flex flex-col items-center justify-between rounded-xl border-2 px-1 py-1.5 transition-transform disabled:cursor-not-allowed ${
                     selected
                       ? 'scale-[1.03] border-[#162231] bg-[#FFE169] shadow-[0_3px_0_#162231]'
                       : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#162231] hover:bg-white'
@@ -239,16 +245,17 @@ export function TitleOverlay({
         </div>
 
         {/* Primary CTA + Reset & Shuffle Action */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        <div className={`flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 ${locked ? 'pointer-events-none opacity-60' : ''}`}>
           <button
             type="button"
+            disabled={locked}
             data-start="true"
             data-testid="title-play-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onStart(hasSavedProgress ? resumeStage : 1);
+              if (!locked) onStart(hasSavedProgress ? resumeStage : 1);
             }}
-            className="rgb-led-btn flex items-center gap-2 rounded-2xl px-7 py-2.5 font-display text-xl font-extrabold tracking-wide text-white [--btn-bg:#FF4D5A] sm:px-9 sm:py-3 sm:text-2xl"
+            className="rgb-led-btn flex items-center gap-2 rounded-2xl px-7 py-2.5 font-display text-xl font-extrabold tracking-wide text-white disabled:cursor-not-allowed [--btn-bg:#FF4D5A] sm:px-9 sm:py-3 sm:text-2xl"
           >
             <Play className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
             <span>{hasSavedProgress ? `CHƠI TIẾP (MÀN ${resumeStage})` : 'CHƠI NGAY'}</span>
@@ -256,12 +263,13 @@ export function TitleOverlay({
 
           <button
             type="button"
+            disabled={locked}
             data-testid="title-reset-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              onOpenReset();
+              if (!locked) onOpenReset();
             }}
-            className="rgb-led-btn flex items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-base font-extrabold text-[#162231] [--btn-bg:#fffdf7] sm:px-5 sm:py-3 sm:text-lg"
+            className="rgb-led-btn flex items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-base font-extrabold text-[#162231] disabled:cursor-not-allowed [--btn-bg:#fffdf7] sm:px-5 sm:py-3 sm:text-lg"
           >
             <RefreshCw className="h-4 w-4 text-[#FF4D5A] sm:h-5 sm:w-5" />
             <span>RESET &amp; ĐẢO MAP</span>
