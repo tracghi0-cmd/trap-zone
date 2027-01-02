@@ -5,6 +5,7 @@ import { GameHud } from './components/GameHud';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { LedMarqueeBanner } from './components/LedMarqueeBanner';
 import { NicknameModal } from './components/NicknameModal';
+import { Pet3DOverlayCanvas } from './components/Pet3DOverlayCanvas';
 import { ProgressGridModal } from './components/ProgressGridModal';
 import { ResetConfirmModal } from './components/ResetConfirmModal';
 import { ShopModal } from './components/ShopModal';
@@ -29,7 +30,7 @@ import {
   sumTotalStars,
   type PlayerTitleId,
 } from './game/shopCatalog';
-import type { GameHudSnapshot } from './game/types';
+import type { GameHudSnapshot, Pet3DSyncState } from './game/types';
 
 const INITIAL_HUD: GameHudSnapshot = {
   phase: 'title',
@@ -68,6 +69,25 @@ const INITIAL_HUD: GameHudSnapshot = {
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<TrollPlatformerEngine | null>(null);
+  const pet3DSyncRef = useRef<Pet3DSyncState>({
+    active: false,
+    petId: null,
+    screenX: 0,
+    screenY: 0,
+    pixelSize: 0,
+    facing: 1,
+    vx: 0,
+    vy: 0,
+    onGround: true,
+    airTime: 0,
+    scaleX: 1,
+    scaleY: 1,
+    gravityDir: 1,
+    dead: false,
+    time: 0,
+    walkDist: 0,
+    flushSwirl: 0,
+  });
   const [hud, setHud] = useState<GameHudSnapshot>(INITIAL_HUD);
   const [booted, setBooted] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
@@ -308,6 +328,9 @@ export default function App() {
         },
         (alertMessage) => {
           setAntiCheatToast(alertMessage);
+        },
+        (petState) => {
+          pet3DSyncRef.current = petState;
         }
       );
       engineRef.current = engine;
@@ -388,6 +411,10 @@ export default function App() {
         className="block h-full w-full cursor-pointer"
         aria-label="Sân chơi TRAP ZONE"
       />
+      <Pet3DOverlayCanvas
+        syncRef={pet3DSyncRef}
+        onWebGLStatusChange={(ready) => engineRef.current?.setPet3DOverlayActive(ready)}
+      />
 
       {hud.phase === 'title' ? (
         <TitleOverlay
@@ -436,6 +463,7 @@ export default function App() {
           onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenReset={() => setResetOpen(true)}
           onUsePowerUp={(id) => engineRef.current?.activatePowerUp(id)}
+          onSkipStage={() => engineRef.current?.skipCurrentStage() ?? { ok: false, reason: 'Hệ thống đang tải...' }}
         />
       )}
 
@@ -511,11 +539,18 @@ export default function App() {
         onClose={() => setLeaderboardOpen(false)}
       />
 
-      {/* Shop Modal (VIP Skins, Power-Ups, Kill FX & Trails) */}
+      {/* Shop Modal (VIP Skins, 3D Pets, Power-Ups, Kill FX & Trails) */}
       <ShopModal
         open={shopOpen}
         hud={hud}
         onBuySkin={(id) => engineRef.current?.buySkin(id) ?? false}
+        onBuyPet3D={(id) => engineRef.current?.buyPet3D(id) ?? false}
+        onExchangeDiamonds={(packs) =>
+          engineRef.current?.exchangeCoinsForDiamonds(packs) ?? {
+            ok: false,
+            reason: 'Hệ thống đang tải...',
+          }
+        }
         onSelectChar={(id) => engineRef.current?.selectCharacter(id)}
         onBuyPowerUp={(id) => engineRef.current?.buyPowerUp(id) ?? false}
         onBuyKillEffect={(id) => engineRef.current?.buyKillEffect(id) ?? false}
@@ -533,12 +568,14 @@ export default function App() {
         onClose={() => setGachaOpen(false)}
       />
 
-      {/* 7-Day Daily Login & 3 Daily Quests Modal */}
+      {/* 7-Day Daily Login & 13 Daily Quests Modal (15h auto-reset cycle) */}
       <DailyModal
         open={dailyOpen}
         hud={hud}
         onClaimDailyLogin={() => engineRef.current?.claimDailyLogin() ?? { ok: false }}
         onClaimQuest={(id) => engineRef.current?.claimDailyQuest(id) ?? false}
+        onClaimChest={() => engineRef.current?.claimDailyQuestChest() ?? false}
+        onCycleTick={() => engineRef.current?.refreshCycleIfExpired()}
         onClose={() => setDailyOpen(false)}
       />
 

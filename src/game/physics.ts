@@ -12,8 +12,8 @@ export const MAX_FALL_SPEED = 1420;
 /** Tỷ lệ vùng va chạm (hitbox) của tất cả gai và bẫy: 65% kích thước hình vẽ. */
 export const HAZARD_HITBOX_SCALE = 0.65;
 
-/** Tỷ lệ tốc độ di chuyển của các bẫy bất ngờ: 70% so với bản gốc để kịp phản xạ né. */
-export const TRAP_SPEED_SCALE = 0.7;
+/** Tỷ lệ tốc độ di chuyển của các bẫy bất ngờ: 90% giúp bẫy kịch tính, dồn dập hơn nhưng vẫn kịp phản xạ. */
+export const TRAP_SPEED_SCALE = 0.9;
 
 export function aabbOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

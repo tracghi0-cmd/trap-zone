@@ -123,7 +123,7 @@ export function LeaderboardModal({
         aria-label="Bảng xếp hạng TRAP ZONE Top 100 Cao Thủ"
         data-testid="leaderboard-modal"
         onClick={(e) => e.stopPropagation()}
-        className="relative flex h-[92vh] w-[min(96vw,680px)] flex-col gap-2 rounded-3xl border-[3px] border-[#FACC15] bg-gradient-to-b from-[#111827] via-[#0f172a] to-[#020617] p-3 text-white shadow-[0_0_32px_rgba(250,204,21,0.25),0_10px_0_#020617] sm:p-4"
+        className="rgb-led-card relative flex h-[92vh] w-[min(96vw,680px)] flex-col gap-2 rounded-3xl p-3 text-white [--card-bg:#0f172a] sm:p-4"
       >
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-2">
@@ -172,7 +172,7 @@ export function LeaderboardModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng xếp hạng"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20"
+            className="rgb-led-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white [--btn-bg:#1e293b]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -294,7 +294,7 @@ export function LeaderboardModal({
             type="button"
             data-testid="leaderboard-rename-btn"
             onClick={onOpenRename}
-            className="flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#162231] bg-[#FFE169] px-2.5 py-1 text-[10px] font-extrabold text-[#162231] shadow-[0_2px_0_#162231] transition-transform hover:-translate-y-[1px] hover:bg-[#fde047] active:translate-y-[1px]"
+            className="rgb-led-btn flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-[#162231] transition-transform hover:-translate-y-[1px] active:translate-y-[1px] [--btn-bg:#FFE169]"
           >
             <span>✏️ Đổi tên</span>
           </button>

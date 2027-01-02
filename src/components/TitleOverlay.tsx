@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ClipboardList,
   Coins,
+  Gem,
   Gift,
   Maximize2,
   Minimize2,
@@ -15,7 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHARACTERS, PREMIUM_CHARACTERS } from '../game/characters';
+import { CHARACTERS, PET_CHARACTER_DEFS, PREMIUM_CHARACTERS } from '../game/characters';
 import { sumTotalStars } from '../game/shopCatalog';
 import type { CharacterId, GameHudSnapshot } from '../game/types';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -56,6 +57,7 @@ export function TitleOverlay({
   const visibleCharacters = [
     ...CHARACTERS,
     ...PREMIUM_CHARACTERS.filter((c) => ownedSkins.includes(c.id)),
+    ...PET_CHARACTER_DEFS.filter((c) => ownedSkins.includes(c.id)),
   ];
   const dailyBadgeCount = (hud.canClaimDailyLogin ? 1 : 0) + (hud.claimableQuestCount ?? 0);
   const resumeStage = Math.max(1, Math.min(hud.unlockedLevel, hud.currentLevel));
@@ -104,6 +106,14 @@ export function TitleOverlay({
           <div className="rgb-led-card flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold tabular-nums text-[#162231] [--card-bg:#FEF08A] sm:h-11 sm:px-3 sm:text-sm">
             <Coins className="h-3.5 w-3.5 text-[#B45309] sm:h-4 sm:w-4" />
             <span>{(hud.coins ?? 0).toLocaleString('vi-VN')}</span>
+          </div>
+
+          <div
+            className="rgb-led-card flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold tabular-nums text-[#0C4A6E] [--card-bg:#CFFAFE] sm:h-11 sm:px-3 sm:text-sm"
+            aria-label={`Số Kim Cương: ${hud.diamonds ?? 0}`}
+          >
+            <Gem className="h-3.5 w-3.5 text-[#0284C7] sm:h-4 sm:w-4" />
+            <span>{(hud.diamonds ?? 0).toLocaleString('vi-VN')}</span>
           </div>
 
           <div className="rgb-led-card flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold tabular-nums text-[#162231] [--card-bg:#E0F2FE] sm:h-11 sm:px-3 sm:text-sm">
@@ -259,10 +269,9 @@ export function TitleOverlay({
                   }}
                   aria-pressed={selected}
                   aria-label={`Chọn nhân vật ${char.name}`}
-                  className={`flex flex-col items-center justify-between rounded-xl border-2 px-1 py-1.5 transition-transform disabled:cursor-not-allowed ${
-                    selected
-                      ? 'scale-[1.03] border-[#162231] bg-[#FFE169] shadow-[0_3px_0_#162231]'
-                      : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#162231] hover:bg-white'
+                  style={{ ['--btn-bg' as string]: selected ? '#FFE169' : '#f8fafc' }}
+                  className={`rgb-led-btn flex flex-col items-center justify-between rounded-xl px-1 py-1.5 transition-transform disabled:cursor-not-allowed ${
+                    selected ? 'scale-[1.03]' : 'hover:scale-[1.02]'
                   }`}
                 >
                   <CharacterAvatar id={char.id} active={selected} size={48} />

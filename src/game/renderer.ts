@@ -18,6 +18,7 @@ import type {
   GoalDoor,
   Particle,
   Platform,
+  PowerUpCrate,
   SignBoard,
   SkyChunk,
   SkyHandTrap,
@@ -42,7 +43,8 @@ export function renderGameWorld(
   isTitleMode: boolean,
   trail?: TrailPoint[],
   viewCenterX?: number,
-  displayStage?: number
+  displayStage?: number,
+  hidePlayerSprite = false
 ): void {
   const pal = state.palette;
   const overlayCx = viewCenterX ?? WORLD_W / 2;
@@ -144,6 +146,15 @@ export function renderGameWorld(
     }
   }
 
+  // Collectible random Power-Up Crates (Shield / Magnet / Triple Jump)
+  if (state.powerUpCrates) {
+    for (const crate of state.powerUpCrates) {
+      if (!crate.collected) {
+        drawPowerUpCrate25D(ctx, crate, state.time);
+      }
+    }
+  }
+
   // Goal door (with legs on Stage 3, monster jaws on Stage 15, toilet on Stage 17)
   drawGoalDoor(ctx, state.goal, state.time, state.levelId);
 
@@ -241,21 +252,23 @@ export function renderGameWorld(
       }
     }
 
-    drawCharacter(ctx, selectedChar, {
-      x: p.x + p.w / 2,
-      y: p.y + p.h,
-      size: 78 * visualScale,
-      facing: p.facing,
-      scaleX: p.scaleX * fatStretchX,
-      scaleY: p.scaleY,
-      walkDist: p.walkDist,
-      time: state.time,
-      airTime: p.airTime,
-      expression: p.expression,
-      inflatingRatio: p.inflating ? Math.min(1, p.inflateTimer / 0.72) : p.chiliRocket ? 0.85 : 0,
-      gravityDir: state.gravityDir,
-      carColorPhase: p.carColorPhase ?? 0,
-    });
+    if (!hidePlayerSprite) {
+      drawCharacter(ctx, selectedChar, {
+        x: p.x + p.w / 2,
+        y: p.y + p.h,
+        size: 78 * visualScale,
+        facing: p.facing,
+        scaleX: p.scaleX * fatStretchX,
+        scaleY: p.scaleY,
+        walkDist: p.walkDist,
+        time: state.time,
+        airTime: p.airTime,
+        expression: p.expression,
+        inflatingRatio: p.inflating ? Math.min(1, p.inflateTimer / 0.72) : p.chiliRocket ? 0.85 : 0,
+        gravityDir: state.gravityDir,
+        carColorPhase: p.carColorPhase ?? 0,
+      });
+    }
     ctx.restore();
 
     if (p.chiliRocket) {
@@ -702,52 +715,88 @@ function drawCoin25D(ctx: CanvasRenderingContext2D, c: Coin, time: number): void
 
   ctx.save();
   if (c.isDiamond) {
-    const pulse = 0.92 + Math.sin(time * 6 + c.bobPhase) * 0.12;
-    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 64);
-    glow.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
-    glow.addColorStop(0.55, 'rgba(168, 85, 247, 0.25)');
-    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    const dimmed = Boolean(c.diamondAlreadyClaimed);
+    const pulse = 0.92 + Math.sin(time * 6 + c.bobPhase) * (dimmed ? 0.05 : 0.14);
+    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, dimmed ? 42 : 70);
+    if (dimmed) {
+      glow.addColorStop(0, 'rgba(148, 163, 184, 0.35)');
+      glow.addColorStop(1, 'rgba(148, 163, 184, 0)');
+    } else {
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+      glow.addColorStop(0.5, 'rgba(168, 85, 247, 0.32)');
+      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    }
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(cx, cy, 64, 0, Math.PI * 2);
+    ctx.arc(cx, cy, dimmed ? 42 : 70, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.translate(cx, cy);
     ctx.scale(pulse, pulse);
+    if (dimmed) ctx.globalAlpha = 0.52;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3.5;
     // Outer gem facets
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = dimmed ? '#94A3B8' : '#38BDF8';
     ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(30, -6);
-    ctx.lineTo(0, 34);
-    ctx.lineTo(-30, -6);
+    ctx.moveTo(0, -36);
+    ctx.lineTo(31, -7);
+    ctx.lineTo(0, 36);
+    ctx.lineTo(-31, -7);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // Bright top facet
-    ctx.fillStyle = '#BAE6FD';
+    ctx.fillStyle = dimmed ? '#CBD5E1' : '#E0F2FE';
     ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(15, -6);
-    ctx.lineTo(-15, -6);
+    ctx.moveTo(0, -36);
+    ctx.lineTo(15, -7);
+    ctx.lineTo(-15, -7);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // Right shadow facet
-    ctx.fillStyle = '#0284C7';
+    ctx.fillStyle = dimmed ? '#64748B' : '#0284C7';
     ctx.beginPath();
-    ctx.moveTo(15, -6);
-    ctx.lineTo(30, -6);
-    ctx.lineTo(0, 34);
+    ctx.moveTo(15, -7);
+    ctx.lineTo(31, -7);
+    ctx.lineTo(0, 36);
     ctx.closePath();
     ctx.fill();
-    // Sparkling cross highlight
+    // Left violet facet for 3D depth
+    if (!dimmed) {
+      ctx.fillStyle = '#7DD3FC';
+      ctx.beginPath();
+      ctx.moveTo(-31, -7);
+      ctx.lineTo(-15, -7);
+      ctx.lineTo(0, 36);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Sparkling specular dot + orbiting mini stars
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-10, -14, 4.5, 0, Math.PI * 2);
+    ctx.arc(-10, -15, dimmed ? 3 : 5, 0, Math.PI * 2);
     ctx.fill();
+    if (!dimmed) {
+      for (let s = 0; s < 2; s++) {
+        const ang = time * 3.4 + c.bobPhase + s * Math.PI;
+        const sx = Math.cos(ang) * 34;
+        const sy = Math.sin(ang) * 26;
+        ctx.fillStyle = s === 0 ? '#FEF08A' : '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 6);
+        ctx.lineTo(sx + 2.2, sy - 2.2);
+        ctx.lineTo(sx + 6, sy);
+        ctx.lineTo(sx + 2.2, sy + 2.2);
+        ctx.lineTo(sx, sy + 6);
+        ctx.lineTo(sx - 2.2, sy + 2.2);
+        ctx.lineTo(sx - 6, sy);
+        ctx.lineTo(sx - 2.2, sy - 2.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     ctx.restore();
     return;
   }
@@ -2038,6 +2087,65 @@ function drawActiveKillVfx(ctx: CanvasRenderingContext2D, vfx: ActiveKillEffectV
     ctx.strokeText('Hẹn kiếp sau!', 0, -54);
     ctx.fillText('Hẹn kiếp sau!', 0, -54);
   }
+  ctx.restore();
+}
+
+function drawPowerUpCrate25D(
+  ctx: CanvasRenderingContext2D,
+  crate: PowerUpCrate,
+  time: number
+): void {
+  const bob = Math.sin(time * 4.2 + crate.bobPhase) * 8;
+  const cx = crate.x + crate.w / 2;
+  const cy = crate.y + crate.h / 2 + bob;
+  const accent =
+    crate.kind === 'shield' ? '#38BDF8' : crate.kind === 'magnet' ? '#FB7185' : '#FACC15';
+  const emoji = crate.kind === 'shield' ? '🛡️' : crate.kind === 'magnet' ? '🧲' : '🪶';
+
+  ctx.save();
+  // Soft pulsing glow halo
+  const pulse = 0.85 + Math.sin(time * 6 + crate.bobPhase) * 0.15;
+  const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 46 * pulse);
+  glow.addColorStop(0, `${accent}AA`);
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 46 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2.5D floating gift crate body
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.sin(time * 3 + crate.bobPhase) * 0.08);
+  const hw = crate.w / 2;
+  const hh = crate.h / 2;
+
+  // Extruded bottom face
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.roundRect(-hw + 3, -hh + 6, crate.w, crate.h, 12);
+  ctx.fill();
+
+  // Front face
+  ctx.fillStyle = '#FFFDF7';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(-hw, -hh, crate.w, crate.h, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner ink border
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-hw + 3, -hh + 3, crate.w - 6, crate.h - 6, 9);
+  ctx.stroke();
+
+  // Power-up emoji icon
+  ctx.font = '800 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, 0, 2);
   ctx.restore();
 }
 

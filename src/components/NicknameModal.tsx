@@ -58,14 +58,14 @@ export function NicknameModal({
         aria-label="Đặt biệt danh người chơi"
         data-testid="nickname-modal"
         onClick={(e) => e.stopPropagation()}
-        className="toy-panel relative flex w-[min(92vw,420px)] flex-col items-center gap-4 rounded-3xl bg-[#FFFDF7] p-6 text-center"
+        className="rgb-led-card relative flex w-[min(92vw,420px)] flex-col items-center gap-4 rounded-3xl p-6 text-center [--card-bg:#FFFDF7]"
       >
         {allowCancel && onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng đổi tên"
-            className="toy-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+            className="rgb-led-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#162231] [--btn-bg:#fffdf7]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -133,7 +133,7 @@ export function NicknameModal({
           <button
             type="submit"
             data-testid="nickname-submit"
-            className="toy-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4ADE80] py-3 font-display text-xl font-extrabold text-[#162231]"
+            className="rgb-led-btn flex w-full items-center justify-center gap-2 rounded-2xl py-3 font-display text-xl font-extrabold text-[#162231] [--btn-bg:#4ADE80]"
           >
             <UserCheck className="h-5 w-5 stroke-[2.6]" />
             <span>{allowCancel ? 'LƯU BIỆT DANH' : 'VÀO SẢNH CHIẾN THÔI!'}</span>

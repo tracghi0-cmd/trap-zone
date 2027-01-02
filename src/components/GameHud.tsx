@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   ClipboardList,
   Coins,
+  FastForward,
+  Gem,
   Home,
   Lightbulb,
   Lock,
@@ -21,7 +24,7 @@ import {
 import { getHintButtonState, LOCKED_HINT_TAUNT } from '../game/difficulty';
 import { isGiantLevel } from '../game/giantComedy';
 import { getLevelHint } from '../game/hints';
-import type { PowerUpId } from '../game/shopCatalog';
+import { SKIP_STAGE_COST, type PowerUpId } from '../game/shopCatalog';
 import type { GameHudSnapshot } from '../game/types';
 import { UiTrollOverlay } from './UiTrollOverlay';
 
@@ -50,6 +53,7 @@ interface Props {
   onOpenLeaderboard: () => void;
   onOpenReset: () => void;
   onUsePowerUp: (id: PowerUpId) => void;
+  onSkipStage: () => { ok: boolean; reason?: string };
 }
 
 export function GameHud({
@@ -77,11 +81,21 @@ export function GameHud({
   onOpenLeaderboard,
   onOpenReset,
   onUsePowerUp,
+  onSkipStage,
 }: Props) {
+  const [skipConfirm, setSkipConfirm] = useState(false);
+  const [skipError, setSkipError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSkipConfirm(false);
+    setSkipError(null);
+  }, [hud.phase, hud.levelId]);
+
   const giantStage = isGiantLevel(hud.actualLevelId ?? hud.levelId);
   const hintState = getHintButtonState(giantStage ? 'extreme' : hud.difficulty, hud.stageDeaths);
   const hintLocked = hintState === 'locked';
   const winCombo = hud.winCombo ?? 0;
+  const canAffordSkip = (hud.coins ?? 0) >= SKIP_STAGE_COST;
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-1.5 pt-[max(6px,env(safe-area-inset-top))] pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pt-3 sm:pb-3">
       {/* Top Perimeter Clusters — 1.35x enlarged RGB LED toolbar (2 rows on mobile portrait, 1 spacious row on tablet/desktop) */}
@@ -119,6 +133,17 @@ export function GameHud({
               <Coins className="h-[18px] w-[18px] shrink-0 text-[#B45309] sm:h-5 sm:w-5 md:h-6 md:w-6" />
               <div className="font-display text-[15px] font-extrabold leading-none tabular-nums text-[#162231] sm:text-xl md:text-[24px]">
                 {(hud.coins ?? 0).toLocaleString('vi-VN')}
+              </div>
+            </div>
+
+            <div
+              className="rgb-led-card flex items-center gap-1 rounded-xl px-2.5 py-1.5 sm:gap-1.5 sm:rounded-2xl sm:px-3.5 sm:py-2"
+              style={{ ['--card-bg' as string]: '#CFFAFE' }}
+              aria-label={`Số Kim Cương: ${hud.diamonds ?? 0}`}
+            >
+              <Gem className="h-[17px] w-[17px] shrink-0 text-[#0284C7] sm:h-5 sm:w-5 md:h-6 md:w-6" />
+              <div className="font-display text-[15px] font-extrabold leading-none tabular-nums text-[#0C4A6E] sm:text-xl md:text-[24px]">
+                {(hud.diamonds ?? 0).toLocaleString('vi-VN')}
               </div>
             </div>
           </div>
@@ -311,7 +336,8 @@ export function GameHud({
               e.currentTarget.blur();
               onFakeSkipClick();
             }}
-            className="toy-btn flex items-center gap-2 rounded-2xl bg-[#FFE169] px-4 py-2.5 text-sm font-extrabold text-[#162231]"
+            style={{ ['--btn-bg' as string]: '#FFE169' }}
+            className="rgb-led-btn flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-extrabold text-[#162231] transition-transform active:translate-y-[2px]"
           >
             <Sparkles className="h-4 w-4 text-[#FF4D5A]" />
             <span>BỎ QUA MÀN NÀY</span>
@@ -338,8 +364,9 @@ export function GameHud({
             left: `${hud.runawayJumpX}%`,
             top: `${hud.runawayJumpY}%`,
             transform: 'translate(-50%, -50%)',
+            ['--btn-bg' as string]: '#FF4D5A',
           }}
-          className="toy-btn pointer-events-auto fixed z-20 flex items-center gap-2 rounded-2xl bg-[#FF4D5A] px-7 py-3.5 font-display text-2xl font-extrabold text-white transition-[left,top] duration-150"
+          className="rgb-led-btn pointer-events-auto fixed z-20 flex items-center gap-2 rounded-2xl px-7 py-3.5 font-display text-2xl font-extrabold text-white transition-[left,top] duration-150"
         >
           <ArrowUp className="h-6 w-6 stroke-[3]" />
           <span>{hud.runawayJumpTired ? 'NHẢY (Mệt rồi!)' : 'NHẢY'}</span>
@@ -358,18 +385,19 @@ export function GameHud({
             left: `${hud.giantScrambleX ?? 64}%`,
             top: `${hud.giantScrambleY ?? 66}%`,
             transform: 'translate(-50%, -50%)',
+            ['--btn-bg' as string]: '#84CC16',
           }}
-          className="toy-btn pointer-events-auto fixed z-20 flex animate-bounce items-center gap-2 rounded-2xl border-[3px] border-[#162231] bg-[#84CC16] px-6 py-3 font-display text-xl font-extrabold text-[#162231] shadow-[0_6px_0_#162231] transition-[left,top] duration-200"
+          className="rgb-led-btn pointer-events-auto fixed z-20 flex animate-bounce items-center gap-2 rounded-2xl px-6 py-3 font-display text-xl font-extrabold text-[#162231] transition-[left,top] duration-200"
         >
           <ArrowUp className="h-5 w-5 stroke-[3]" />
           <span>NHẢY (CHOÁNG {(hud.giantScrambleTimer ?? 0).toFixed(1)}s)</span>
         </button>
       )}
 
-      {/* Milestone Treasure Stage Celebration Banner (every 10 stages) */}
+      {/* Gold Milestone Stage Celebration Banner (10, 20, 50, 80, 100, 150) */}
       {hud.phase === 'playing' && hud.milestoneBannerActive && (
-        <div className="pointer-events-none fixed left-1/2 top-24 z-20 -translate-x-1/2 animate-bounce rounded-2xl border-[3px] border-[#162231] bg-gradient-to-r from-[#FDE047] via-[#FB923C] to-[#FDE047] px-5 py-2 text-center font-display text-base font-black text-[#162231] shadow-[0_5px_0_#162231] sm:text-2xl">
-          🎉 SỰ KIỆN MÀN MỐC: SĂN KHO BÁU!
+        <div className="pointer-events-none fixed left-1/2 top-24 z-20 -translate-x-1/2 animate-bounce rounded-2xl border-[3px] border-[#162231] bg-gradient-to-r from-[#22D3EE] via-[#FDE047] to-[#22D3EE] px-5 py-2 text-center font-display text-sm font-black text-[#162231] shadow-[0_5px_0_#162231] sm:text-xl">
+          {hud.milestoneBannerText ?? '💎 MỐC VÀNG CHINH PHỤC: +10 KIM CƯƠNG!'}
         </div>
       )}
 
@@ -524,7 +552,8 @@ export function GameHud({
                   e.currentTarget.blur();
                   onRestart();
                 }}
-                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#4ADE80] px-6 py-3 font-display text-xl font-extrabold text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#4ADE80' }}
+                className="rgb-led-btn flex flex-1 items-center justify-center gap-2 rounded-2xl px-6 py-3 font-display text-xl font-extrabold text-[#162231] transition-transform active:translate-y-[2px]"
               >
                 <RotateCcw className="h-5 w-5 stroke-[2.8]" />
                 <span>CHƠI LẠI NGAY</span>
@@ -537,11 +566,82 @@ export function GameHud({
                   onGoTitle();
                 }}
                 aria-label="Về màn hình chính"
-                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#fffdf7' }}
+                className="rgb-led-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl text-[#162231] transition-transform active:translate-y-[2px]"
               >
                 <Home className="h-5 w-5" />
               </button>
             </div>
+
+            {/* Skip Stage immediately for 50,000 Xu */}
+            {hud.levelId < hud.totalLevels && (
+              <div className="flex w-full flex-col gap-2">
+                {!skipConfirm ? (
+                  <button
+                    type="button"
+                    data-testid="skip-stage-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setSkipError(null);
+                      if (!canAffordSkip) {
+                        const missing = SKIP_STAGE_COST - (hud.coins ?? 0);
+                        setSkipError(`Chưa đủ Xu! Cần thêm ${missing.toLocaleString('vi-VN')} Xu.`);
+                        return;
+                      }
+                      setSkipConfirm(true);
+                    }}
+                    style={{ ['--btn-bg' as string]: canAffordSkip ? '#3B0764' : '#334155' }}
+                    className={`rgb-led-btn flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 font-display text-base font-extrabold transition-transform active:translate-y-[2px] ${
+                      canAffordSkip ? 'text-[#FEF08A]' : 'text-[#CBD5E1] opacity-85'
+                    }`}
+                  >
+                    <FastForward className="h-4 w-4 shrink-0" />
+                    <span>⏩ BỎ QUA MÀN ({SKIP_STAGE_COST.toLocaleString('vi-VN')} Xu)</span>
+                  </button>
+                ) : (
+                  <div className="flex w-full flex-col gap-1.5">
+                    <div className="text-xs font-extrabold text-[#7E22CE]">
+                      Trừ thẳng 50.000 Xu để qua Màn {hud.levelId + 1}?
+                    </div>
+                    <div className="flex w-full gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSkipConfirm(false)}
+                        style={{ ['--btn-bg' as string]: '#fffdf7' }}
+                        className="rgb-led-btn flex-1 rounded-xl py-2 font-display text-sm font-extrabold text-[#162231]"
+                      >
+                        HỦY
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="skip-stage-confirm"
+                        onClick={() => {
+                          const res = onSkipStage();
+                          if (!res.ok) {
+                            setSkipConfirm(false);
+                            setSkipError(res.reason ?? 'Không đủ Xu!');
+                          }
+                        }}
+                        style={{ ['--btn-bg' as string]: '#FACC15' }}
+                        className="rgb-led-btn flex-1 rounded-xl py-2 font-display text-sm font-extrabold text-[#162231]"
+                      >
+                        XÁC NHẬN -50K XU
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {skipError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border-2 border-[#EF4444] bg-[#FEE2E2] px-3 py-1 text-[11px] font-extrabold text-[#991B1B]"
+                  >
+                    {skipError}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="text-[11px] font-bold text-[#64748b]">
               Nhấn Space / Enter / R để hồi sinh tức thì
             </div>
@@ -569,11 +669,19 @@ export function GameHud({
           <div className="font-display text-3xl font-black leading-tight tracking-wide text-[#FFE169] text-stroke-ink-lg sm:text-5xl">
             {hud.clearRoastText || 'Khá đấy! Qua màn tiếp xem nào! 😈'}
           </div>
-          {(hud.stageCoinsEarned ?? 0) > 0 && (
-            <div className="inline-flex items-center gap-1 rounded-full border-2 border-[#162231] bg-[#FEF08A] px-3 py-0.5 font-display text-sm font-extrabold text-[#162231]">
-              <span>+{hud.stageCoinsEarned} Xu</span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {(hud.stageCoinsEarned ?? 0) > 0 && (
+              <div className="inline-flex items-center gap-1 rounded-full border-2 border-[#162231] bg-[#FEF08A] px-3 py-0.5 font-display text-sm font-extrabold text-[#162231]">
+                <span>+{hud.stageCoinsEarned} Xu</span>
+              </div>
+            )}
+            {(hud.lastStageDiamonds ?? 0) > 0 && (
+              <div className="inline-flex items-center gap-1 rounded-full border-2 border-[#162231] bg-[#67E8F9] px-3 py-0.5 font-display text-sm font-extrabold text-[#083344]">
+                <Gem className="h-3.5 w-3.5" />
+                <span>+{hud.lastStageDiamonds} Kim Cương</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -593,7 +701,8 @@ export function GameHud({
                 type="button"
                 data-start="true"
                 onClick={onNext}
-                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#FFE169] px-6 py-3 font-display text-xl font-extrabold text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#FFE169' }}
+                className="rgb-led-btn flex flex-1 items-center justify-center gap-2 rounded-2xl px-6 py-3 font-display text-xl font-extrabold text-[#162231]"
               >
                 <RotateCcw className="h-5 w-5" />
                 <span>CHƠI LẠI TỪ ĐẦU</span>
@@ -602,7 +711,8 @@ export function GameHud({
                 type="button"
                 onClick={onGoTitle}
                 aria-label="Về màn hình chính"
-                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#fffdf7' }}
+                className="rgb-led-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl text-[#162231]"
               >
                 <Home className="h-5 w-5" />
               </button>
@@ -623,7 +733,8 @@ export function GameHud({
               <button
                 type="button"
                 onClick={onResume}
-                className="toy-btn flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#4ADE80] py-3 font-display text-xl font-extrabold text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#4ADE80' }}
+                className="rgb-led-btn flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 font-display text-xl font-extrabold text-[#162231]"
               >
                 <Play className="h-5 w-5 fill-current" />
                 <span>TIẾP TỤC</span>
@@ -632,7 +743,8 @@ export function GameHud({
                 type="button"
                 onClick={onRestart}
                 aria-label="Chơi lại màn này"
-                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#FFE169] text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#FFE169' }}
+                className="rgb-led-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl text-[#162231]"
               >
                 <RotateCcw className="h-5 w-5" />
               </button>
@@ -640,7 +752,8 @@ export function GameHud({
                 type="button"
                 onClick={onGoTitle}
                 aria-label="Về màn hình chính"
-                className="toy-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl bg-[#fffdf7] text-[#162231]"
+                style={{ ['--btn-bg' as string]: '#fffdf7' }}
+                className="rgb-led-btn flex h-[54px] w-[54px] items-center justify-center rounded-2xl text-[#162231]"
               >
                 <Home className="h-5 w-5" />
               </button>
@@ -648,7 +761,8 @@ export function GameHud({
             <button
               type="button"
               onClick={onOpenReset}
-              className="toy-btn flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FF4D5A] py-2.5 font-display text-base font-extrabold text-white"
+              style={{ ['--btn-bg' as string]: '#FF4D5A' }}
+              className="rgb-led-btn flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 font-display text-base font-extrabold text-white"
             >
               <RefreshCw className="h-4 w-4 stroke-[2.6]" />
               <span>RESET &amp; ĐẢO MAP</span>
@@ -687,7 +801,8 @@ export function GameHud({
               type="button"
               onClick={onCloseHint}
               aria-label="Đóng gợi ý"
-              className="toy-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+              style={{ ['--btn-bg' as string]: '#fffdf7' }}
+              className="rgb-led-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#162231]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -703,7 +818,8 @@ export function GameHud({
             <button
               type="button"
               onClick={onCloseHint}
-              className="toy-btn w-full rounded-2xl bg-[#4ADE80] py-3 font-display text-xl font-extrabold text-[#162231]"
+              style={{ ['--btn-bg' as string]: '#4ADE80' }}
+              className="rgb-led-btn w-full rounded-2xl py-3 font-display text-xl font-extrabold text-[#162231]"
             >
               HIỂU RỒI, ĐỂ TUI THỬ!
             </button>

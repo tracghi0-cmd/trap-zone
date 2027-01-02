@@ -74,8 +74,8 @@ export function buildTraps151To200(): TrapModule[] {
     onLand(s, plat: Platform) {
       if (plat.id.startsWith('lead_') && !plat.collapsing && !plat.collapsed) {
         plat.collapsing = true;
-        plat.collapseTimer = 0.14;
-        s.shakeTrauma = Math.max(s.shakeTrauma, 0.72);
+        plat.collapseTimer = 0.10;
+        s.shakeTrauma = Math.max(s.shakeTrauma, 0.8);
         audio.playBonk();
         s.comicPopup = { text: 'NẶNG 50 TẤN!!', x: plat.x + plat.w / 2, y: plat.y - 36, timer: 1.1, color: '#F97316' };
       }
@@ -108,7 +108,7 @@ export function buildTraps151To200(): TrapModule[] {
         s.gravityDir = 1;
         return;
       }
-      const next: 1 | -1 = Math.sin(s.time * 2.15) > 0.35 ? -1 : 1;
+      const next: 1 | -1 = Math.sin(s.time * 2.8) > 0.25 ? -1 : 1;
       if (next !== s.gravityDir) {
         s.gravityDir = next;
         s.player.vy *= 0.2;

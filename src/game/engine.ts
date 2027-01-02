@@ -1,6 +1,7 @@
 import {
   canRecordStageWin,
   signSave,
+  validateEconomyDelta,
   verifyAndHealSave,
   writeVerifiedCheckpoint,
 } from './antiCheat';
@@ -39,19 +40,33 @@ import {
   type PersistedSave,
 } from './progression';
 import { renderGameWorld } from './renderer';
+import { getPet3DDef, isPet3DId, type PetCharacterId } from './pet3dCatalog';
 import {
   computeStageStars,
-  DAILY_LOGIN_REWARDS,
-  DAILY_QUEST_DEFS,
+  CYCLE_DURATION_MS,
+  DAILY_ALL_QUESTS_CHEST_COINS,
+  DAILY_ALL_QUESTS_CHEST_DIAMONDS,
+  DAILY_ALL_QUESTS_CHEST_POWERUP,
   DEFAULT_FREE_CHARS,
+  DIAMOND_EXCHANGE_AMOUNT,
+  DIAMOND_EXCHANGE_COINS,
   GACHA_SPIN_COST,
   GACHA_TEN_COST,
+  getActiveDailyQuests,
+  getDailyLoginRewardsForCycle,
+  getDailyQuestProgress,
   getTodayDateKey,
+  isMilestoneStageNumber,
   KILL_EFFECTS,
+  MILESTONE_BANNER_TEXT,
+  MILESTONE_CLEAR_DIAMONDS,
+  pickCycleQuestIds,
   POWER_UPS,
-  rollGachaSlice,
+  rollGachaSliceWithPity,
   SHOP_SKINS,
+  SKIP_STAGE_COST,
   TRAIL_EFFECTS,
+  type DailyQuestId,
   type GachaSlice,
   type KillEffectId,
   type PowerUpId,
@@ -65,11 +80,12 @@ import type {
   GamePhase,
   InputSnapshot,
   Particle,
+  Pet3DSyncState,
   Player,
   TrailPoint,
   WorldState,
 } from './types';
-import { WORLD_H, WORLD_W } from './types';
+import { PLAYER_DRAW_SCALE, WORLD_H, WORLD_W } from './types';
 
 const MAX_TRAIL = 10;
 
@@ -117,6 +133,8 @@ export class TrollPlatformerEngine {
   private onHudChange: (snapshot: GameHudSnapshot) => void;
   private onScoreSync?: (save: PersistedSave) => void;
   private onAntiCheatAlert?: (message: string) => void;
+  private onPet3DSync?: (state: Pet3DSyncState) => void;
+  private pet3DOverlayActive = false;
 
   private rafId = 0;
   private lastTime = 0;
@@ -148,7 +166,9 @@ export class TrollPlatformerEngine {
   private checkpointStageReached = 0;
   private lastClearStars: 0 | 1 | 2 | 3 = 0;
   private lastStageCoins = 0;
+  private lastStageDiamonds = 0;
   private feverNextStage = false;
+  private emeraldSparkTimer = 0;
 
   private input: InputSnapshot = {
     jumpJustPressed: false,
@@ -166,7 +186,8 @@ export class TrollPlatformerEngine {
     canvas: HTMLCanvasElement,
     onHudChange: (snapshot: GameHudSnapshot) => void,
     onScoreSync?: (save: PersistedSave) => void,
-    onAntiCheatAlert?: (message: string) => void
+    onAntiCheatAlert?: (message: string) => void,
+    onPet3DSync?: (state: Pet3DSyncState) => void
   ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -175,6 +196,7 @@ export class TrollPlatformerEngine {
     this.onHudChange = onHudChange;
     this.onScoreSync = onScoreSync;
     this.onAntiCheatAlert = onAntiCheatAlert;
+    this.onPet3DSync = onPet3DSync;
 
     const loaded = loadSave();
     this.save = loaded.save;
@@ -355,6 +377,7 @@ export class TrollPlatformerEngine {
       giantEvent: createGiantEvent(spec.id),
       checkpoint: null,
       streetLamps: [],
+      powerUpCrates: [],
       isMilestoneStage: false,
       milestoneBannerTimer: 0,
       shieldActive: this.feverNextStage && !isTitleMode,
@@ -369,26 +392,80 @@ export class TrollPlatformerEngine {
     spec.setup(world);
     const trap = getTrapModule(spec.trapId);
     trap.onInit?.(world);
+    const claimedArr = this.save.collectedDiamondsByStage[this.levelId] ?? [];
     expandWorldMap25x(
       world,
       this.levelId,
       !isTitleMode && this.checkpointStageReached === this.levelId,
-      isTitleMode
+      isTitleMode,
+      new Set(claimedArr)
     );
     return world;
   }
 
-  private ensureTodayQuests(): void {
-    const today = getTodayDateKey();
-    if (this.save.dailyQuests.date !== today) {
+  private ensureTodayQuests(): boolean {
+    const now = Date.now();
+    if (!Number.isFinite(this.save.cycleResetAtMs) || this.save.cycleResetAtMs <= 0) {
+      this.save.cycleResetAtMs = now + CYCLE_DURATION_MS;
+      return false;
+    }
+    if (now >= this.save.cycleResetAtMs) {
+      const elapsedCycles = Math.max(
+        1,
+        Math.floor((now - this.save.cycleResetAtMs) / CYCLE_DURATION_MS) + 1
+      );
+      this.save.cycleIndex = Math.min(999999, (this.save.cycleIndex ?? 0) + elapsedCycles);
+      this.save.cycleResetAtMs = now + CYCLE_DURATION_MS;
+      // Rotate & shuffle 13 fresh quests for the new 15-hour cycle
+      this.save.activeQuestIds = pickCycleQuestIds(this.save.cycleIndex);
       this.save.dailyQuests = {
-        date: today,
+        date: getTodayDateKey(),
         coinsCollected: 0,
         stagesCleared: 0,
+        noSkipStagesCleared: 0,
         deathsTaken: 0,
+        shieldsUsed: 0,
+        magnetsUsed: 0,
+        tripleJumpsUsed: 0,
+        gachaSpinsToday: 0,
+        combo3Reached: 0,
+        maxComboReached: 0,
+        threeStarClears: 0,
+        chestClaimed: false,
         claimed: [],
       };
+      // If a full 7-day login streak was completed, rotate into the next reward set
+      if (this.save.dailyLogin.streak >= 7) {
+        this.save.loginCycleIndex = (this.save.loginCycleIndex ?? 0) + 1;
+        this.save.dailyLogin.streak = 0;
+      }
+      saveProgress(this.save);
+      return true;
     }
+    return false;
+  }
+
+  /** Called by DailyModal live timer when the 15:00:00 countdown hits 00:00:00. */
+  public refreshCycleIfExpired(): void {
+    if (this.ensureTodayQuests()) {
+      this.emitHud();
+    }
+  }
+
+  private applyCoinDelta(delta: number, allowLargeSpend = false): number {
+    const res = validateEconomyDelta('coins', this.save.coins, delta, { allowLargeSpend });
+    this.save.coins = res.nextBalance;
+    return res.safeDelta;
+  }
+
+  private applyDiamondDelta(delta: number, allowLargeSpend = false): number {
+    const res = validateEconomyDelta('diamonds', this.save.diamonds, delta, { allowLargeSpend });
+    this.save.diamonds = res.nextBalance;
+    return res.safeDelta;
+  }
+
+  public setPet3DOverlayActive(active: boolean): void {
+    this.pet3DOverlayActive = active;
   }
 
   private bindEvents(): void {
@@ -595,6 +672,9 @@ export class TrollPlatformerEngine {
   }
 
   public buySkin(id: CharacterId): boolean {
+    if (isPet3DId(id)) {
+      return this.buyPet3D(id);
+    }
     const item = SHOP_SKINS.find((s) => s.id === id && s.shopSold);
     if (!item) return false;
     if (this.save.ownedSkins.includes(id)) {
@@ -610,6 +690,48 @@ export class TrollPlatformerEngine {
     this.onScoreSync?.(this.save);
     this.emitHud();
     return true;
+  }
+
+  public buyPet3D(id: PetCharacterId): boolean {
+    const def = getPet3DDef(id);
+    if (!def) return false;
+    if (this.save.ownedSkins.includes(id)) {
+      this.selectCharacter(id);
+      return true;
+    }
+    if (this.save.diamonds < def.diamondPrice) return false;
+    this.save.diamonds -= def.diamondPrice;
+    this.save.ownedSkins.push(id);
+    this.save.selectedChar = id;
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return true;
+  }
+
+  public exchangeCoinsForDiamonds(packs: number): { ok: boolean; gained?: number; reason?: string } {
+    const safePacks = Math.max(1, Math.floor(packs));
+    const cost = DIAMOND_EXCHANGE_COINS * safePacks;
+    if (this.save.coins < cost) {
+      const missing = cost - this.save.coins;
+      return {
+        ok: false,
+        reason: `Chưa đủ Xu! Cần thêm ${missing.toLocaleString('vi-VN')} Xu.`,
+      };
+    }
+    const gained = DIAMOND_EXCHANGE_AMOUNT * safePacks;
+    const coinRes = validateEconomyDelta('coins', this.save.coins, -cost, { allowLargeSpend: true });
+    if (!coinRes.ok) {
+      return { ok: false, reason: 'Giao dịch Xu không hợp lệ.' };
+    }
+    this.save.coins = coinRes.nextBalance;
+    this.applyDiamondDelta(gained);
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return { ok: true, gained };
   }
 
   public buyPowerUp(id: PowerUpId): boolean {
@@ -631,8 +753,10 @@ export class TrollPlatformerEngine {
     if (id === 'triple_jump' && this.state.tripleJumpActive) return false;
 
     this.save.powerups[id] = owned - 1;
+    this.ensureTodayQuests();
     if (id === 'shield') {
       this.state.shieldActive = true;
+      this.save.dailyQuests.shieldsUsed = (this.save.dailyQuests.shieldsUsed ?? 0) + 1;
       this.state.comicPopup = {
         text: '🛡️ KHIÊN CHỐNG BẪY!',
         x: this.state.player.x + 28,
@@ -642,6 +766,7 @@ export class TrollPlatformerEngine {
       };
     } else if (id === 'magnet') {
       this.state.magnetTimer = 15;
+      this.save.dailyQuests.magnetsUsed = (this.save.dailyQuests.magnetsUsed ?? 0) + 1;
       this.state.comicPopup = {
         text: '🧲 NAM CHÂM 15 GIÂY!',
         x: this.state.player.x + 28,
@@ -651,6 +776,7 @@ export class TrollPlatformerEngine {
       };
     } else if (id === 'triple_jump') {
       this.state.tripleJumpActive = true;
+      this.save.dailyQuests.tripleJumpsUsed = (this.save.dailyQuests.tripleJumpsUsed ?? 0) + 1;
       this.state.player.maxJumps = 3;
       this.state.player.jumpsLeft = Math.max(this.state.player.jumpsLeft, 3);
       this.state.comicPopup = {
@@ -722,30 +848,69 @@ export class TrollPlatformerEngine {
   public spinGacha(count: 1 | 10): GachaSlice[] | null {
     const cost = count === 10 ? GACHA_TEN_COST : GACHA_SPIN_COST;
     if (this.save.coins < cost) return null;
-    this.save.coins -= cost;
+
+    // 1. ALWAYS deduct exact spin cost FIRST and sync immediately so Xu can never mistakenly add up.
+    this.applyCoinDelta(-cost, true);
+    this.ensureTodayQuests();
+    this.emitHud();
+
+    // 2. Roll rewards with persisted Smart Pity / Rate Limiter (~1 in 30 spins avg = ~3.3% diamonds).
+    //    Duplicate Kill FX or Skins convert cleanly into Shield or Magnet power-ups!
     const results: GachaSlice[] = [];
     for (let i = 0; i < count; i++) {
-      const reward = rollGachaSlice();
-      results.push(reward);
+      const { slice: rolled, nextDiamondPity } = rollGachaSliceWithPity(
+        Math.random,
+        this.save.gachaDiamondPity ?? 0
+      );
+      this.save.gachaDiamondPity = nextDiamondPity;
       this.save.gachaSpins += 1;
-      if (reward.kind === 'coins' && reward.amount) {
-        this.save.coins += reward.amount;
-      } else if (reward.kind === 'powerup' && reward.powerUp) {
-        this.save.powerups[reward.powerUp] = (this.save.powerups[reward.powerUp] ?? 0) + 1;
-      } else if (reward.kind === 'kill_fx' && reward.killFx) {
-        if (!this.save.ownedKillEffects.includes(reward.killFx)) {
-          this.save.ownedKillEffects.push(reward.killFx);
+      this.save.dailyQuests.gachaSpinsToday = (this.save.dailyQuests.gachaSpinsToday ?? 0) + 1;
+
+      if (rolled.kind === 'coins' && rolled.amount) {
+        this.applyCoinDelta(rolled.amount);
+        results.push(rolled);
+      } else if (rolled.kind === 'diamonds' && rolled.amount) {
+        this.applyDiamondDelta(rolled.amount);
+        results.push(rolled);
+      } else if (rolled.kind === 'powerup' && rolled.powerUp) {
+        this.save.powerups[rolled.powerUp] = (this.save.powerups[rolled.powerUp] ?? 0) + 1;
+        results.push(rolled);
+      } else if (rolled.kind === 'kill_fx' && rolled.killFx) {
+        if (!this.save.ownedKillEffects.includes(rolled.killFx)) {
+          this.save.ownedKillEffects.push(rolled.killFx);
+          results.push(rolled);
         } else {
-          // Duplicate Kill FX converts cleanly into bonus Xu!
-          this.save.coins += 120;
+          const fallbackPu: PowerUpId = Math.random() < 0.5 ? 'shield' : 'magnet';
+          this.save.powerups[fallbackPu] = (this.save.powerups[fallbackPu] ?? 0) + 1;
+          results.push({
+            ...rolled,
+            kind: 'powerup',
+            powerUp: fallbackPu,
+            emoji: fallbackPu === 'shield' ? '🛡️' : '🧲',
+            label: fallbackPu === 'shield' ? 'Trùng → +1 Khiên' : 'Trùng → +1 Nam Châm',
+            convertedFromDuplicate: true,
+            originalLabel: rolled.label,
+          });
         }
-      } else if (reward.kind === 'skin' && reward.skinId) {
-        if (!this.save.ownedSkins.includes(reward.skinId)) {
-          this.save.ownedSkins.push(reward.skinId);
+      } else if (rolled.kind === 'skin' && rolled.skinId) {
+        if (!this.save.ownedSkins.includes(rolled.skinId)) {
+          this.save.ownedSkins.push(rolled.skinId);
+          results.push(rolled);
         } else {
-          // Duplicate Mythic converts into huge 350 Xu jackpot!
-          this.save.coins += 350;
+          const fallbackPu: PowerUpId = Math.random() < 0.5 ? 'shield' : 'magnet';
+          this.save.powerups[fallbackPu] = (this.save.powerups[fallbackPu] ?? 0) + 1;
+          results.push({
+            ...rolled,
+            kind: 'powerup',
+            powerUp: fallbackPu,
+            emoji: fallbackPu === 'shield' ? '🛡️' : '🧲',
+            label: fallbackPu === 'shield' ? 'Trùng → +1 Khiên' : 'Trùng → +1 Nam Châm',
+            convertedFromDuplicate: true,
+            originalLabel: rolled.label,
+          });
         }
+      } else {
+        results.push(rolled);
       }
     }
     saveProgress(this.save);
@@ -755,14 +920,71 @@ export class TrollPlatformerEngine {
     return results;
   }
 
+  /** Skip current stage immediately for 50,000 Xu (available inside Death/Retry modal). */
+  public skipCurrentStage(): { ok: boolean; reason?: string } {
+    if (this.save.coins < SKIP_STAGE_COST) {
+      const missing = SKIP_STAGE_COST - this.save.coins;
+      return {
+        ok: false,
+        reason: `Chưa đủ Xu! Cần thêm ${missing.toLocaleString('vi-VN')} Xu.`,
+      };
+    }
+
+    this.save.coins = Math.max(0, this.save.coins - SKIP_STAGE_COST);
+    this.checkpointStageReached = 0;
+
+    if (!this.save.clearedLevels.includes(this.levelId)) {
+      this.save.clearedLevels.push(this.levelId);
+      this.save.clearedLevels.sort((a, b) => a - b);
+    }
+
+    const nextStage = Math.min(LEVELS.length, Math.min(this.save.unlockedLevel + 1, this.levelId + 1));
+    if (nextStage > this.save.unlockedLevel) {
+      this.save.unlockedLevel = nextStage;
+    }
+    this.save.currentLevel = nextStage;
+
+    const allowedBest = Math.min(this.levelId, this.save.bestClearedLevel + 1);
+    if (
+      isBetterRecord(
+        allowedBest,
+        this.save.totalDeaths,
+        this.save.bestClearedLevel,
+        this.save.bestDeathsForRecord
+      )
+    ) {
+      this.save.bestClearedLevel = allowedBest;
+      this.save.bestDeathsForRecord = this.save.totalDeaths;
+    }
+
+    saveProgress(this.save);
+    this.onScoreSync?.(this.save);
+    audio.playVictory();
+
+    if (this.levelId >= LEVELS.length) {
+      this.phase = 'victory';
+      this.syncBodyState();
+      this.emitHud();
+    } else {
+      this.startGame(this.levelId + 1);
+    }
+    return { ok: true };
+  }
+
   public claimDailyLogin(): { ok: boolean; rewardLabel?: string } {
-    const today = getTodayDateKey();
-    if (this.save.dailyLogin.lastClaimDate === today) {
+    this.ensureTodayQuests();
+    const curCycle = this.save.cycleIndex ?? 0;
+    const lastCycle = this.save.dailyLogin.lastClaimCycleIndex ?? -1;
+    if (lastCycle === curCycle) {
       return { ok: false };
     }
+    const rewards = getDailyLoginRewardsForCycle(this.save.loginCycleIndex ?? 0);
     const nextDay = Math.min(7, (this.save.dailyLogin.streak % 7) + 1);
-    const reward = DAILY_LOGIN_REWARDS[nextDay - 1] ?? DAILY_LOGIN_REWARDS[0];
-    this.save.coins += reward.coins;
+    const reward = rewards[nextDay - 1] ?? rewards[0];
+    this.applyCoinDelta(reward.coins);
+    if (reward.diamonds && reward.diamonds > 0) {
+      this.applyDiamondDelta(reward.diamonds);
+    }
     if (reward.powerUp) {
       this.save.powerups[reward.powerUp] = (this.save.powerups[reward.powerUp] ?? 0) + 1;
     }
@@ -771,7 +993,8 @@ export class TrollPlatformerEngine {
     }
     this.save.dailyLogin = {
       streak: nextDay,
-      lastClaimDate: today,
+      lastClaimDate: getTodayDateKey(),
+      lastClaimCycleIndex: curCycle,
     };
     saveProgress(this.save);
     audio.playVictory();
@@ -780,25 +1003,46 @@ export class TrollPlatformerEngine {
     return { ok: true, rewardLabel: reward.label };
   }
 
-  public claimDailyQuest(questId: 'collect_100' | 'clear_5' | 'die_15'): boolean {
+  public claimDailyQuest(questId: DailyQuestId): boolean {
     this.ensureTodayQuests();
-    const def = DAILY_QUEST_DEFS.find((q) => q.id === questId);
+    const activeQuests = getActiveDailyQuests(this.save.activeQuestIds);
+    const def = activeQuests.find((q) => q.id === questId);
     if (!def) return false;
     if (this.save.dailyQuests.claimed.includes(questId)) return false;
 
-    const prog =
-      questId === 'collect_100'
-        ? this.save.dailyQuests.coinsCollected
-        : questId === 'clear_5'
-          ? this.save.dailyQuests.stagesCleared
-          : this.save.dailyQuests.deathsTaken;
+    const prog = getDailyQuestProgress(this.save.dailyQuests, def.metric);
     if (prog < def.target) return false;
 
-    this.save.coins += def.rewardCoins;
+    this.applyCoinDelta(def.rewardCoins);
+    if (def.rewardDiamonds && def.rewardDiamonds > 0) {
+      this.applyDiamondDelta(def.rewardDiamonds);
+    }
     if (def.rewardPowerUp) {
       this.save.powerups[def.rewardPowerUp] = (this.save.powerups[def.rewardPowerUp] ?? 0) + 1;
     }
     this.save.dailyQuests.claimed.push(questId);
+    saveProgress(this.save);
+    audio.playVictory();
+    this.onScoreSync?.(this.save);
+    this.emitHud();
+    return true;
+  }
+
+  public claimDailyQuestChest(): boolean {
+    this.ensureTodayQuests();
+    if (this.save.dailyQuests.chestClaimed) return false;
+    const activeQuests = getActiveDailyQuests(this.save.activeQuestIds);
+    const allDone = activeQuests.every(
+      (q) =>
+        this.save.dailyQuests.claimed.includes(q.id) ||
+        getDailyQuestProgress(this.save.dailyQuests, q.metric) >= q.target
+    );
+    if (!allDone) return false;
+    this.save.dailyQuests.chestClaimed = true;
+    this.applyDiamondDelta(DAILY_ALL_QUESTS_CHEST_DIAMONDS);
+    this.applyCoinDelta(DAILY_ALL_QUESTS_CHEST_COINS);
+    this.save.powerups[DAILY_ALL_QUESTS_CHEST_POWERUP] =
+      (this.save.powerups[DAILY_ALL_QUESTS_CHEST_POWERUP] ?? 0) + 1;
     saveProgress(this.save);
     audio.playVictory();
     this.onScoreSync?.(this.save);
@@ -823,6 +1067,7 @@ export class TrollPlatformerEngine {
     this.clearRoastText = '';
     this.lastClearStars = 0;
     this.lastStageCoins = 0;
+    this.lastStageDiamonds = 0;
     this.stageClearAutoTimer = 0;
     this.keys.clear();
     this.input.jumpJustPressed = false;
@@ -863,6 +1108,7 @@ export class TrollPlatformerEngine {
     this.clearRoastText = '';
     this.lastClearStars = 0;
     this.lastStageCoins = 0;
+    this.lastStageDiamonds = 0;
     this.stageClearAutoTimer = 0;
     this.elapsedSec = 0;
     this.backHoldUntil = 0;
@@ -1047,18 +1293,20 @@ export class TrollPlatformerEngine {
   private emitHud(): void {
     this.ensureTodayQuests();
     const actualId = this.getActualLevel(this.levelId);
-    const today = getTodayDateKey();
-    const canClaimDaily = this.save.dailyLogin.lastClaimDate !== today;
-    const questReadyCount = DAILY_QUEST_DEFS.filter((q) => {
+    const curCycle = this.save.cycleIndex ?? 0;
+    const canClaimDaily = (this.save.dailyLogin.lastClaimCycleIndex ?? -1) !== curCycle;
+    const activeQuests = getActiveDailyQuests(this.save.activeQuestIds);
+    const questReadyCount = activeQuests.filter((q) => {
       if (this.save.dailyQuests.claimed.includes(q.id)) return false;
-      const cur =
-        q.id === 'collect_100'
-          ? this.save.dailyQuests.coinsCollected
-          : q.id === 'clear_5'
-            ? this.save.dailyQuests.stagesCleared
-            : this.save.dailyQuests.deathsTaken;
+      const cur = getDailyQuestProgress(this.save.dailyQuests, q.metric);
       return cur >= q.target;
     }).length;
+    const allQuestsDone = activeQuests.every(
+      (q) =>
+        this.save.dailyQuests.claimed.includes(q.id) ||
+        getDailyQuestProgress(this.save.dailyQuests, q.metric) >= q.target
+    );
+    const chestReady = allQuestsDone && !this.save.dailyQuests.chestClaimed ? 1 : 0;
     this.onHudChange({
       phase: this.phase,
       levelId: this.levelId,
@@ -1097,7 +1345,9 @@ export class TrollPlatformerEngine {
       clearRoastText: this.clearRoastText,
       uiTroll: this.state.meta?.uiTroll ? { ...this.state.meta.uiTroll } : undefined,
       coins: this.save.coins,
+      diamonds: this.save.diamonds,
       stageCoinsEarned: this.lastStageCoins || (this.state.stageCoinsEarned ?? 0),
+      lastStageDiamonds: this.lastStageDiamonds,
       ownedSkins: [...this.save.ownedSkins],
       ownedKillEffects: [...this.save.ownedKillEffects],
       ownedTrails: [...this.save.ownedTrails],
@@ -1110,6 +1360,7 @@ export class TrollPlatformerEngine {
       feverActive: Boolean(this.state.feverActive),
       isMilestoneStage: Boolean(this.state.isMilestoneStage),
       milestoneBannerActive: (this.state.milestoneBannerTimer ?? 0) > 0,
+      milestoneBannerText: MILESTONE_BANNER_TEXT,
       checkpointReached: Boolean(this.state.checkpoint?.activated),
       lastClearStars: this.lastClearStars,
       stageStars: { ...this.save.stageStars },
@@ -1118,8 +1369,15 @@ export class TrollPlatformerEngine {
         ...this.save.dailyQuests,
         claimed: [...this.save.dailyQuests.claimed],
       },
+      activeQuestIds: [...(this.save.activeQuestIds ?? [])],
+      cycleResetAtMs: this.save.cycleResetAtMs,
+      cycleIndex: this.save.cycleIndex,
+      loginCycleIndex: this.save.loginCycleIndex,
+      gachaSpins: this.save.gachaSpins,
+      gachaDiamondPity: this.save.gachaDiamondPity ?? 0,
+      milestoneDiamondsClaimed: [...(this.save.milestoneDiamondsClaimed ?? [])],
       canClaimDailyLogin: canClaimDaily,
-      claimableQuestCount: questReadyCount,
+      claimableQuestCount: questReadyCount + chestReady,
     });
   }
 
@@ -1302,19 +1560,47 @@ export class TrollPlatformerEngine {
     }
     this.lastStageCoins = this.state.stageCoinsEarned ?? 0;
 
-    // Daily quest progress
+    // Daily quest progress (tracks organic no-skip clears & max combo!)
     this.ensureTodayQuests();
     this.save.dailyQuests.stagesCleared += 1;
+    this.save.dailyQuests.noSkipStagesCleared = (this.save.dailyQuests.noSkipStagesCleared ?? 0) + 1;
+    this.save.dailyQuests.maxComboReached = Math.max(
+      this.save.dailyQuests.maxComboReached ?? 0,
+      this.winCombo
+    );
+    if (stars === 3) {
+      this.save.dailyQuests.threeStarClears = (this.save.dailyQuests.threeStarClears ?? 0) + 1;
+    }
 
     // Fever Mode: 3 consecutive clears without dying grants golden aura, 2x coins & 1 free Shield!
     if (this.winCombo >= 3) {
+      this.save.dailyQuests.combo3Reached = Math.max(this.save.dailyQuests.combo3Reached ?? 0, 1);
       this.feverNextStage = true;
       this.state.feverActive = true;
     }
 
-    if (!this.save.clearedLevels.includes(this.levelId)) {
+    // Preserve any diamonds picked up directly inside this stage, plus fixed milestone bonus once!
+    const isFirstClear = !this.save.clearedLevels.includes(this.levelId);
+    if (isFirstClear) {
       this.save.clearedLevels.push(this.levelId);
       this.save.clearedLevels.sort((a, b) => a - b);
+    }
+    if (
+      isMilestoneStageNumber(this.levelId) &&
+      !this.save.milestoneDiamondsClaimed.includes(this.levelId)
+    ) {
+      this.save.milestoneDiamondsClaimed.push(this.levelId);
+      this.save.milestoneDiamondsClaimed.sort((a, b) => a - b);
+      const gained = this.applyDiamondDelta(MILESTONE_CLEAR_DIAMONDS);
+      this.lastStageDiamonds += gained;
+      this.state.milestoneBannerTimer = 4.2;
+      this.state.comicPopup = {
+        text: MILESTONE_BANNER_TEXT,
+        x: this.state.player.x + this.state.player.w / 2,
+        y: this.state.player.y - 72,
+        timer: 3.2,
+        color: '#22D3EE',
+      };
     }
 
     // Unlock only the next sequential display stage (+1) & save auto-resume cursor
@@ -1588,16 +1874,17 @@ export class TrollPlatformerEngine {
       };
     }
 
-    // Magnet pull & collectible coin/diamond pickup (2x value during Fever Mode!)
+    // Magnet pull & collectible coin / once-only stage diamond pickup (2x coin value during Fever Mode!)
     const pxCenter = s.player.x + s.player.w / 2;
     const pyCenter = s.player.y + s.player.h / 2;
     const magnetOn = (s.magnetTimer ?? 0) > 0;
     let coinsDelta = 0;
+    let diamondsPicked = 0;
     for (const coin of s.coins) {
       if (coin.collected) continue;
-      // Skip original bait coins on trap-coin stages (only pull/score safe extended coins or standard coins)
       const isExtended = coin.id.startsWith('ec_');
-      if (magnetOn && isExtended) {
+      const isStageDiamond = coin.id.startsWith('sd_') && coin.isDiamond;
+      if (magnetOn && (isExtended || (isStageDiamond && coin.diamondAlreadyClaimed))) {
         const dx = pxCenter - (coin.x + coin.w / 2);
         const dy = pyCenter - (coin.y + coin.h / 2);
         const dist = Math.hypot(dx, dy);
@@ -1607,29 +1894,117 @@ export class TrollPlatformerEngine {
           coin.y += (dy / dist) * pull;
         }
       }
-      if (isExtended && aabbOverlap(s.player, coin)) {
+      if ((isExtended || isStageDiamond) && aabbOverlap(s.player, coin)) {
         coin.collected = true;
-        const baseVal = coin.value ?? (coin.isDiamond ? 5 : 1);
-        const gain = s.feverActive ? baseVal * 2 : baseVal;
-        coinsDelta += gain;
+        if (isStageDiamond && typeof coin.stageDiamondIdx === 'number') {
+          const stageArr = this.save.collectedDiamondsByStage[this.levelId] ?? [];
+          if (!stageArr.includes(coin.stageDiamondIdx)) {
+            stageArr.push(coin.stageDiamondIdx);
+            stageArr.sort((a, b) => a - b);
+            this.save.collectedDiamondsByStage[this.levelId] = stageArr;
+            const gainedDia = this.applyDiamondDelta(1);
+            diamondsPicked += gainedDia;
+            this.lastStageDiamonds += gainedDia;
+            s.comicPopup = {
+              text: '+1 💎',
+              x: coin.x + coin.w / 2,
+              y: coin.y - 16,
+              timer: 1.25,
+              color: '#38BDF8',
+            };
+            this.spawnExplosion(coin.x + coin.w / 2, coin.y + coin.h / 2, 48);
+          } else {
+            // Anti-inflation: replaying an already-claimed stage diamond awards regular coins ONLY
+            const gain = s.feverActive ? 10 : 5;
+            coinsDelta += gain;
+            s.comicPopup = {
+              text: `+${gain} Xu`,
+              x: coin.x + coin.w / 2,
+              y: coin.y - 14,
+              timer: 0.9,
+              color: '#FDE047',
+            };
+          }
+        } else {
+          const baseVal = coin.value ?? 1;
+          const gain = s.feverActive ? baseVal * 2 : baseVal;
+          coinsDelta += gain;
+        }
         this.spawnParticle({
           x: coin.x + coin.w / 2,
           y: coin.y + coin.h / 2,
           vy: -140,
-          size: coin.isDiamond ? 15 : 10,
-          color: coin.isDiamond ? '#38BDF8' : '#FFE169',
-          maxLife: 0.42,
-          gravity: 160,
+          size: isStageDiamond ? 16 : 10,
+          color: isStageDiamond ? '#38BDF8' : '#FFE169',
+          maxLife: 0.45,
+          gravity: 150,
           shape: 'circle',
         });
       }
     }
     if (coinsDelta > 0) {
-      this.save.coins += coinsDelta;
+      this.applyCoinDelta(coinsDelta);
       this.state.stageCoinsEarned = (this.state.stageCoinsEarned ?? 0) + coinsDelta;
       this.ensureTodayQuests();
       this.save.dailyQuests.coinsCollected += coinsDelta;
       audio.playCoin();
+    }
+    if (diamondsPicked > 0) {
+      saveProgress(this.save);
+      audio.playVictory();
+      this.onScoreSync?.(this.save);
+      this.emitHud();
+    }
+
+    // In-world random Power-Up Crate pickup (Shield / Magnet / Triple Jump)
+    if (s.powerUpCrates && s.powerUpCrates.length > 0) {
+      for (const crate of s.powerUpCrates) {
+        if (crate.collected) continue;
+        if (aabbOverlap(s.player, crate)) {
+          crate.collected = true;
+          this.ensureTodayQuests();
+          let label = '';
+          let color = '#38BDF8';
+          if (crate.kind === 'shield') {
+            if (s.shieldActive) {
+              this.save.powerups.shield = (this.save.powerups.shield ?? 0) + 1;
+              label = '+1 🛡️ DỰ TRỮ!';
+            } else {
+              s.shieldActive = true;
+              this.save.dailyQuests.shieldsUsed = (this.save.dailyQuests.shieldsUsed ?? 0) + 1;
+              label = '🛡️ KHIÊN CHỐNG BẪY!';
+            }
+            color = '#38BDF8';
+          } else if (crate.kind === 'magnet') {
+            s.magnetTimer = 15;
+            this.save.dailyQuests.magnetsUsed = (this.save.dailyQuests.magnetsUsed ?? 0) + 1;
+            label = '🧲 NAM CHÂM 15S!';
+            color = '#FB7185';
+          } else {
+            if (s.tripleJumpActive) {
+              this.save.powerups.triple_jump = (this.save.powerups.triple_jump ?? 0) + 1;
+              label = '+1 🪶 DỰ TRỮ!';
+            } else {
+              s.tripleJumpActive = true;
+              s.player.maxJumps = 3;
+              s.player.jumpsLeft = Math.max(s.player.jumpsLeft, 3);
+              this.save.dailyQuests.tripleJumpsUsed = (this.save.dailyQuests.tripleJumpsUsed ?? 0) + 1;
+              label = '🪶 NHẢY 3 LẦN!';
+            }
+            color = '#FDE047';
+          }
+          s.comicPopup = {
+            text: label,
+            x: crate.x + crate.w / 2,
+            y: crate.y - 24,
+            timer: 1.5,
+            color,
+          };
+          this.spawnExplosion(crate.x + crate.w / 2, crate.y + crate.h / 2, 120);
+          audio.playVictory();
+          saveProgress(this.save);
+        }
+      }
     }
 
     // Consume single-frame edge trigger
@@ -1852,16 +2227,36 @@ export class TrollPlatformerEngine {
       this.save.selectedChar === 'supercar_chicken' ||
       this.save.selectedChar === 'mythic_space_car' ||
       this.save.selectedChar === 'spaceship_chicken';
+    const isEmeraldPoop = this.save.selectedChar === 'emerald_poop';
+    if (isEmeraldPoop && (!p.onGround || Math.abs(p.vx) > 35)) {
+      this.emeraldSparkTimer -= dt;
+      if (this.emeraldSparkTimer <= 0) {
+        this.emeraldSparkTimer = !p.onGround ? 0.04 : 0.065;
+        this.spawnParticle({
+          x: p.x + p.w / 2 + (Math.random() - 0.5) * 44,
+          y: p.y + p.h - 14 - Math.random() * 54,
+          vx: -p.facing * (45 + Math.random() * 65) + (Math.random() - 0.5) * 35,
+          vy: -60 - Math.random() * 85,
+          size: 7 + Math.random() * 7,
+          color: Math.random() < 0.5 ? '#10B981' : Math.random() < 0.5 ? '#22D3EE' : '#A7F3D0',
+          maxLife: 0.45 + Math.random() * 0.25,
+          gravity: 160,
+          shape: 'star',
+          vrot: (Math.random() - 0.5) * 9,
+        });
+      }
+    }
     const shouldEmit =
       !p.onGround ||
       Math.abs(p.vx) > 400 ||
       isSupercar ||
+      isEmeraldPoop ||
       this.state.feverActive ||
       equippedTrail !== 'default';
     if (!shouldEmit) return;
     this.trailEmitTimer -= dt;
     if (this.trailEmitTimer <= 0) {
-      this.trailEmitTimer = isSupercar || this.state.feverActive ? 0.03 : 0.045;
+      this.trailEmitTimer = isSupercar || isEmeraldPoop || this.state.feverActive ? 0.03 : 0.045;
       const tp = this.trail[this.trailCursor];
       this.trailCursor = (this.trailCursor + 1) % MAX_TRAIL;
       tp.active = true;
@@ -1870,10 +2265,12 @@ export class TrollPlatformerEngine {
       tp.scaleX = p.scaleX;
       tp.scaleY = p.scaleY;
       tp.facing = p.facing;
-      tp.alpha = isSupercar || this.state.feverActive ? 0.65 : 0.48;
+      tp.alpha = isSupercar || isEmeraldPoop || this.state.feverActive ? 0.65 : 0.48;
 
       if (this.state.feverActive) {
         tp.color = Math.floor(this.state.time * 18) % 2 === 0 ? '#FEF08A' : '#F97316';
+      } else if (isEmeraldPoop) {
+        tp.color = Math.floor(this.state.time * 18) % 2 === 0 ? '#10B981' : '#22D3EE';
       } else if (equippedTrail === 'rainbow_neon') {
         const hue = Math.floor((this.state.time * 240) % 360);
         tp.color = `hsl(${hue}, 95%, 60%)`;
@@ -1920,6 +2317,9 @@ export class TrollPlatformerEngine {
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
 
+    const activePet = isPet3DId(this.save.selectedChar);
+    const hidePlayerSprite = activePet && this.pet3DOverlayActive && !this.state.player.dead;
+
     renderGameWorld(
       ctx,
       this.state,
@@ -1929,10 +2329,85 @@ export class TrollPlatformerEngine {
       this.phase === 'title',
       this.trail,
       WORLD_W / 2,
-      this.levelId
+      this.levelId,
+      hidePlayerSprite
     );
 
     ctx.restore();
+
+    // Project 3D pet coordinates to CSS viewport pixels matching the exact 2D camera transform
+    if (this.onPet3DSync) {
+      if (activePet && this.pet3DOverlayActive && !this.state.player.dead) {
+        const rect = this.canvas.getBoundingClientRect();
+        const dpr = rect.width > 0 ? cw / rect.width : Math.min(window.devicePixelRatio || 1, 2);
+        const p = this.state.player;
+        const sizeScale = p.inflateScale * (p.shrunk ? 0.56 : 1);
+        const fatStretchX = 1 + p.fatness * 0.42;
+        const zScale = this.state.meta?.zoomScale ?? 1;
+        const totalRotRad = ((this.state.cameraFlipDeg + (this.state.meta?.tiltDeg ?? 0)) * Math.PI) / 180;
+        const mirrorX = this.state.cameraMirrorX;
+
+        const worldPx = p.x + p.w / 2;
+        const worldPy = p.y + p.h;
+        let lx: number;
+        let ly: number;
+        if (this.state.meta?.zoomFollowPlayer && zScale > 1.05) {
+          lx = 0;
+          ly = 0;
+        } else {
+          lx = (worldPx - WORLD_W / 2 - this.state.cameraX) * mirrorX * zScale;
+          ly = (worldPy - WORLD_H / 2) * zScale;
+        }
+        const cosR = Math.cos(totalRotRad);
+        const sinR = Math.sin(totalRotRad);
+        const rx = lx * cosR - ly * sinR + WORLD_W / 2;
+        const ry = lx * sinR + ly * cosR + WORLD_H / 2;
+
+        const screenX = rect.left + (ox + rx * scale) / dpr;
+        const screenY = rect.top + (oy + ry * scale) / dpr;
+        const pixelSize = 78 * PLAYER_DRAW_SCALE * sizeScale * zScale * (scale / dpr);
+
+        this.onPet3DSync({
+          active: true,
+          petId: this.save.selectedChar as PetCharacterId,
+          screenX,
+          screenY,
+          pixelSize,
+          facing: p.facing * (mirrorX < 0 ? -1 : 1),
+          vx: p.vx,
+          vy: p.vy,
+          onGround: p.onGround,
+          airTime: p.airTime,
+          scaleX: p.scaleX * fatStretchX,
+          scaleY: p.scaleY,
+          gravityDir: this.state.gravityDir,
+          dead: p.dead,
+          time: this.state.time,
+          walkDist: p.walkDist,
+          flushSwirl: p.flushSwirl,
+        });
+      } else {
+        this.onPet3DSync({
+          active: false,
+          petId: null,
+          screenX: 0,
+          screenY: 0,
+          pixelSize: 0,
+          facing: 1,
+          vx: 0,
+          vy: 0,
+          onGround: true,
+          airTime: 0,
+          scaleX: 1,
+          scaleY: 1,
+          gravityDir: 1,
+          dead: false,
+          time: this.state.time,
+          walkDist: 0,
+          flushSwirl: 0,
+        });
+      }
+    }
 
     // Screen-space atmospheric weather particles (rain, snow, fireflies, leaves, birds, volcano embers)
     ctx.save();

@@ -44,9 +44,9 @@ registerTrap({
   onLand(state: WorldState, plat: Platform) {
     if (plat.kind === 'collapse' && !plat.collapsing && !plat.collapsed) {
       plat.collapsing = true;
-      plat.collapseTimer = plat.collapseDelay ?? 0.14;
+      plat.collapseTimer = Math.min(0.1, plat.collapseDelay ?? 0.1);
       audio.playTrapSnap();
-      state.shakeTrauma = Math.max(state.shakeTrauma, 0.28);
+      state.shakeTrauma = Math.max(state.shakeTrauma, 0.36);
     }
   },
   onUpdate(state: WorldState, dt: number) {

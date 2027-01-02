@@ -604,7 +604,7 @@ function updateGiantPhysicsTwist(
       g.twistWarningText = (g.twistDir ?? 1) > 0 ? 'SÀN NGHIÊNG +20°! ↘' : '↙ SÀN NGHIÊNG -20°!';
       if (g.twistTimer <= 0) {
         g.twistActive = false;
-        g.twistCooldown = 3.2;
+        g.twistCooldown = 2.3;
         g.twistWarningText = '';
       }
     } else {
@@ -647,7 +647,7 @@ function updateGiantPhysicsTwist(
       if (g.twistTimer <= 0) {
         g.twistActive = false;
         m.moonZeroG = false;
-        g.twistCooldown = 3.2;
+        g.twistCooldown = 2.3;
         g.twistWarningText = '';
       }
     } else {
@@ -679,7 +679,7 @@ function updateGiantPhysicsTwist(
       if (g.twistTimer <= 0) {
         g.twistActive = false;
         m.heavyGravity = false;
-        g.twistCooldown = 3.2;
+        g.twistCooldown = 2.3;
         g.twistWarningText = '';
       }
     } else {
@@ -712,7 +712,7 @@ function updateGiantPhysicsTwist(
       if (g.twistTimer <= 0) {
         g.twistActive = false;
         state.targetCameraFlipDeg = 0;
-        g.twistCooldown = 3.8;
+        g.twistCooldown = 2.7;
         g.twistWarningText = '';
       }
     } else {

@@ -1,3 +1,5 @@
+import { getPet3DDef, isPet3DId, PET_3D_CATALOG } from './pet3dCatalog';
+import { drawPet2DFallback } from './petSpriteFallback';
 import type { CharacterDef, CharacterId } from './types';
 
 export const CHARACTERS: CharacterDef[] = [
@@ -148,6 +150,15 @@ export const PREMIUM_CHARACTERS: CharacterDef[] = [
     rarity: 'mythic',
   },
   {
+    id: 'emerald_poop',
+    name: 'Cứt Premium',
+    tagline: 'VIP · Ngọc bích phát sáng',
+    accent: '#10B981',
+    secondary: '#22D3EE',
+    soundType: 'poop',
+    rarity: 'vip',
+  },
+  {
     id: 'festival_dragon',
     name: 'Rồng Lửa Lễ Hội',
     tagline: 'Sự Kiện · Ngày 7',
@@ -158,7 +169,21 @@ export const PREMIUM_CHARACTERS: CharacterDef[] = [
   },
 ];
 
-export const ALL_CHARACTER_DEFS: CharacterDef[] = [...CHARACTERS, ...PREMIUM_CHARACTERS];
+export const PET_CHARACTER_DEFS: CharacterDef[] = PET_3D_CATALOG.map((pet) => ({
+  id: pet.id,
+  name: pet.name,
+  tagline: pet.species === 'dog' ? 'Thú Cưng 3D · Chó' : 'Thú Cưng 3D · Mèo',
+  accent: pet.auraColor,
+  secondary: pet.secondaryColor,
+  soundType: pet.species === 'dog' ? 'duck' : 'blob',
+  rarity: 'vip',
+}));
+
+export const ALL_CHARACTER_DEFS: CharacterDef[] = [
+  ...CHARACTERS,
+  ...PREMIUM_CHARACTERS,
+  ...PET_CHARACTER_DEFS,
+];
 
 export interface DrawCharacterOpts {
   x: number; // center bottom x
@@ -237,6 +262,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, id: CharacterId, op
     case 'poop':
       drawPoop(ctx, s, legSwing, time, expression, airTime);
       break;
+    case 'emerald_poop':
+      drawAuraRing(ctx, s, time, '#10B981', 1.18);
+      drawEmeraldPoop(ctx, s, legSwing, time, expression, airTime);
+      break;
     case 'chicken':
       drawChicken(ctx, s, legSwing, time, expression, airTime);
       break;
@@ -282,6 +311,15 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, id: CharacterId, op
     case 'festival_dragon':
       drawAuraRing(ctx, s, time, '#FB923C', 1.15);
       drawFestivalDragon(ctx, s, legSwing, time, expression);
+      break;
+    default:
+      if (isPet3DId(id)) {
+        const def = getPet3DDef(id);
+        drawAuraRing(ctx, s, time, def?.auraColor ?? '#38BDF8', 1.12);
+        drawPet2DFallback(ctx, id, s, time, airTime);
+      } else {
+        drawBlob(ctx, s, legSwing, time, expression, airTime);
+      }
       break;
   }
 
@@ -791,6 +829,144 @@ function drawPoop(
   ctx.ellipse(-2 * s, -63 * s, 6 * s, 4 * s, 0.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+}
+
+function drawEmeraldPoop(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  legSwing: number,
+  time: number,
+  expr: DrawCharacterOpts['expression'],
+  _airTime: number
+): void {
+  // Shimmering jade crystal boots
+  ctx.fillStyle = '#06B6D4';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.2 * s;
+  ctx.beginPath();
+  ctx.ellipse((-11 + Math.sin(legSwing * 1.4) * 7) * s, -5 * s, 10 * s, 5.5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse((11 - Math.sin(legSwing * 1.4) * 7) * s, -5 * s, 10 * s, 5.5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Emerald / Cyan glossy soft-serve tiers with inner diamond light
+  const tierData = [
+    { y: -19, rx: 31, ry: 13.5, c0: '#A7F3D0', c1: '#10B981', c2: '#065F46' },
+    { y: -34, rx: 25, ry: 12.2, c0: '#CFFAFE', c1: '#06B6D4', c2: '#0E7490' },
+    { y: -48, rx: 19, ry: 11.2, c0: '#6EE7B7', c1: '#14B8A6', c2: '#0F766E' },
+  ];
+  tierData.forEach((t) => {
+    const g = ctx.createRadialGradient(-t.rx * 0.35 * s, (t.y - 4) * s, 2 * s, 0, t.y * s, t.rx * s);
+    g.addColorStop(0, t.c0);
+    g.addColorStop(0.5, t.c1);
+    g.addColorStop(1, t.c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, t.y * s, t.rx * s, t.ry * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glossy specular diamond sheen highlight on each tier
+    ctx.save();
+    ctx.fillStyle = 'rgba(236, 254, 255, 0.58)';
+    ctx.beginPath();
+    ctx.ellipse(-t.rx * 0.38 * s, (t.y - t.ry * 0.3) * s, t.rx * 0.28 * s, 2.8 * s, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // Glowing emerald swirl peak
+  const peakGrad = ctx.createLinearGradient(-12 * s, -78 * s, 12 * s, -52 * s);
+  peakGrad.addColorStop(0, '#A7F3D0');
+  peakGrad.addColorStop(0.5, '#10B981');
+  peakGrad.addColorStop(1, '#0891B2');
+  ctx.fillStyle = peakGrad;
+  ctx.beginPath();
+  ctx.moveTo(-13 * s, -52 * s);
+  ctx.quadraticCurveTo(0, -84 * s, 12 * s, -68 * s);
+  ctx.quadraticCurveTo(2 * s, -62 * s, 13 * s, -52 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Golden & Emerald royal mini crown sitting on the swirl peak
+  ctx.save();
+  ctx.translate(-3 * s, -73 * s);
+  ctx.rotate(-0.18);
+  const crownGrad = ctx.createLinearGradient(-10 * s, -12 * s, 10 * s, 4 * s);
+  crownGrad.addColorStop(0, '#FEF08A');
+  crownGrad.addColorStop(0.55, '#FACC15');
+  crownGrad.addColorStop(1, '#D97706');
+  ctx.fillStyle = crownGrad;
+  ctx.lineWidth = 2.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(-11 * s, 2 * s);
+  ctx.lineTo(-13 * s, -12 * s);
+  ctx.lineTo(-4 * s, -5 * s);
+  ctx.lineTo(0, -15 * s);
+  ctx.lineTo(4 * s, -5 * s);
+  ctx.lineTo(13 * s, -12 * s);
+  ctx.lineTo(11 * s, 2 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Emerald jewel embedded in crown center
+  ctx.fillStyle = '#34D399';
+  ctx.beginPath();
+  ctx.moveTo(0, -9 * s);
+  ctx.lineTo(3.5 * s, -4 * s);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(-3.5 * s, -4 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Floating diamond sparkles around the body
+  const drawSparkle = (sx: number, sy: number, r: number, phase: number) => {
+    const pulse = 0.55 + Math.sin(time * 8 + phase) * 0.45;
+    ctx.save();
+    ctx.translate(sx * s, sy * s);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#ECFEFF';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * s);
+    ctx.lineTo(r * 0.35 * s, -r * 0.35 * s);
+    ctx.lineTo(r * s, 0);
+    ctx.lineTo(r * 0.35 * s, r * 0.35 * s);
+    ctx.lineTo(0, r * s);
+    ctx.lineTo(-r * 0.35 * s, r * 0.35 * s);
+    ctx.lineTo(-r * s, 0);
+    ctx.lineTo(-r * 0.35 * s, -r * 0.35 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  drawSparkle(-30, -48, 7.5, 0);
+  drawSparkle(28, -56, 8.5, 1.8);
+  drawSparkle(26, -18, 6, 3.6);
+  drawSparkle(-24, -14, 5.5, 5.1);
+
+  drawGoofyEyes(ctx, s, -5, -35, 13, -35, 8.5, 8.5, expr, false);
+
+  // Gleaming smug royal grin
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.6 * s;
+  ctx.beginPath();
+  ctx.moveTo(-4 * s, -22 * s);
+  ctx.quadraticCurveTo(8 * s, -12 * s, 18 * s, -24 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny glint tooth on smile
+  ctx.fillStyle = '#6EE7B7';
+  ctx.beginPath();
+  ctx.arc(14 * s, -21 * s, 2.2 * s, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawChicken(

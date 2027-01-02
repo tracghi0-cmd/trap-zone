@@ -50,7 +50,7 @@ export function ProgressGridModal({
         aria-label="Bản đồ tiến trình 200 màn"
         data-testid="progress-modal"
         onClick={(e) => e.stopPropagation()}
-        className="toy-panel relative flex max-h-[88vh] w-[min(96vw,840px)] flex-col gap-3 rounded-3xl bg-[#FFFDF7] p-4 sm:p-5"
+        className="rgb-led-card relative flex max-h-[88vh] w-[min(96vw,840px)] flex-col gap-3 rounded-3xl p-4 [--card-bg:#FFFDF7] sm:p-5"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
@@ -80,7 +80,7 @@ export function ProgressGridModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng bản đồ tiến trình"
-            className="toy-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+            className="rgb-led-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#162231] [--btn-bg:#fffdf7]"
           >
             <X className="h-5 w-5" />
           </button>

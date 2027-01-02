@@ -20,13 +20,13 @@ export function ResetConfirmModal({ open, onConfirm, onClose }: Props) {
         aria-label="Xác nhận Reset và đảo map"
         data-testid="reset-confirm-modal"
         onClick={(e) => e.stopPropagation()}
-        className="toy-panel relative flex w-[min(92vw,390px)] flex-col items-center gap-4 rounded-3xl bg-[#FFFDF7] p-5 text-center"
+        className="rgb-led-card relative flex w-[min(92vw,390px)] flex-col items-center gap-4 rounded-3xl p-5 text-center [--card-bg:#FFFDF7]"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Đóng"
-          className="toy-btn absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-xl bg-[#fffdf7] text-[#162231]"
+          className="rgb-led-btn absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-xl text-[#162231] [--btn-bg:#fffdf7]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -43,7 +43,7 @@ export function ResetConfirmModal({ open, onConfirm, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="toy-btn flex-1 rounded-2xl bg-[#fffdf7] py-2.5 font-display text-lg font-extrabold text-[#162231]"
+            className="rgb-led-btn flex-1 rounded-2xl py-2.5 font-display text-lg font-extrabold text-[#162231] [--btn-bg:#fffdf7]"
           >
             HUỶ
           </button>
@@ -51,7 +51,7 @@ export function ResetConfirmModal({ open, onConfirm, onClose }: Props) {
             type="button"
             data-testid="reset-confirm-btn"
             onClick={onConfirm}
-            className="toy-btn flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#FF4D5A] py-2.5 font-display text-lg font-extrabold text-white"
+            className="rgb-led-btn flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 font-display text-lg font-extrabold text-white [--btn-bg:#FF4D5A]"
           >
             <RefreshCw className="h-4 w-4 stroke-[2.6]" />
             <span>ĐẢO MAP!</span>

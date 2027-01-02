@@ -1,7 +1,9 @@
+import type { PetCharacterId } from './pet3dCatalog';
+
 export const WORLD_W = 1920;
 export const WORLD_H = 1080;
 /** Draw-only sprite scales (do NOT apply to physics hitboxes) */
-export const PLAYER_DRAW_SCALE = 1.3;
+export const PLAYER_DRAW_SCALE = 1.95;
 export const BOSS_DRAW_SCALE = 0.6;
 
 export type CharacterId =
@@ -10,6 +12,7 @@ export type CharacterId =
   | 'potato'
   | 'uncle'
   | 'poop'
+  | 'emerald_poop'
   | 'chicken'
   | 'white_chicken'
   | 'supercar_chicken'
@@ -22,7 +25,30 @@ export type CharacterId =
   | 'chibi_demon'
   | 'mythic_gold_chicken'
   | 'mythic_space_car'
-  | 'festival_dragon';
+  | 'festival_dragon'
+  | PetCharacterId;
+
+export interface Pet3DSyncState {
+  active: boolean;
+  petId: PetCharacterId | null;
+  /** Screen CSS pixel center-bottom coordinates relative to game canvas */
+  screenX: number;
+  screenY: number;
+  /** Nominal rendered pixel height matching 78 * PLAYER_DRAW_SCALE * sizeScale * scale */
+  pixelSize: number;
+  facing: number;
+  vx: number;
+  vy: number;
+  onGround: boolean;
+  airTime: number;
+  scaleX: number;
+  scaleY: number;
+  gravityDir: 1 | -1;
+  dead: boolean;
+  time: number;
+  walkDist: number;
+  flushSwirl: number;
+}
 
 export type GamePhase = 'title' | 'playing' | 'paused' | 'dead' | 'stageclear' | 'victory';
 
@@ -100,6 +126,10 @@ export interface Coin extends Rect {
   collected: boolean;
   trollInflate?: boolean;
   isDiamond?: boolean;
+  /** Deterministic index (0..6) for once-only collectible stage diamonds */
+  stageDiamondIdx?: number;
+  /** True if player already claimed this diamond on a prior run */
+  diamondAlreadyClaimed?: boolean;
   value?: number;
   bobPhase: number;
 }
@@ -116,6 +146,13 @@ export interface StreetLamp {
   y: number;
   kind: 'lamp' | 'torch';
   height?: number;
+}
+
+export interface PowerUpCrate extends Rect {
+  id: string;
+  kind: 'shield' | 'magnet' | 'triple_jump';
+  collected: boolean;
+  bobPhase: number;
 }
 
 export interface ActiveKillEffectVfx {
@@ -423,6 +460,7 @@ export interface WorldState {
   /** 2.5x expanded map features: checkpoint, street lamps, milestone treasure event, active power-ups & VFX */
   checkpoint?: CheckpointFlag | null;
   streetLamps?: StreetLamp[];
+  powerUpCrates?: PowerUpCrate[];
   isMilestoneStage?: boolean;
   milestoneBannerTimer?: number;
   shieldActive?: boolean;
@@ -769,11 +807,13 @@ export interface GameHudSnapshot {
   uiTroll?: UiTrollSnapshot;
   /** Economy, stars, inventory, quests, Fever Mode & cosmetics */
   coins?: number;
+  diamonds?: number;
   stageCoinsEarned?: number;
   totalStars?: number;
   stageStars?: Record<number, number>;
   lastClearStars?: 0 | 1 | 2 | 3;
   lastStageCoins?: number;
+  lastStageDiamonds?: number;
   ownedSkins?: CharacterId[];
   ownedKillEffects?: string[];
   ownedTrails?: string[];
@@ -788,7 +828,7 @@ export interface GameHudSnapshot {
   isMilestoneStage?: boolean;
   milestoneBannerSec?: number;
   milestoneBannerActive?: boolean;
-  dailyLogin?: { streak: number; lastClaimDate: string };
+  dailyLogin?: { streak: number; lastClaimDate: string; lastClaimCycleIndex?: number };
   dailyLoginStreak?: number;
   dailyLoginClaimedToday?: boolean;
   canClaimDailyLogin?: boolean;
@@ -797,9 +837,25 @@ export interface GameHudSnapshot {
     date: string;
     coinsCollected: number;
     stagesCleared: number;
+    noSkipStagesCleared?: number;
     deathsTaken: number;
+    shieldsUsed?: number;
+    magnetsUsed?: number;
+    tripleJumpsUsed?: number;
+    gachaSpinsToday?: number;
+    combo3Reached?: number;
+    maxComboReached?: number;
+    threeStarClears?: number;
+    chestClaimed?: boolean;
     claimed: string[];
   };
+  activeQuestIds?: string[];
+  cycleResetAtMs?: number;
+  cycleIndex?: number;
+  loginCycleIndex?: number;
   gachaSpins?: number;
+  gachaDiamondPity?: number;
+  milestoneDiamondsClaimed?: number[];
+  milestoneBannerText?: string;
   checkpointReached?: boolean;
 }

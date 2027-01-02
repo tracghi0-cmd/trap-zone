@@ -173,6 +173,114 @@ class PushRateLimiter {
 
 export const firebasePushLimiter = new PushRateLimiter();
 
+export const MAX_COIN_BALANCE = 9_999_999;
+export const MAX_DIAMOND_BALANCE = 999_999;
+export const MAX_SINGLE_COIN_GAIN = 2_000;
+export const MAX_SINGLE_DIAMOND_GAIN = 25;
+
+export interface EconomyDeltaResult {
+  ok: boolean;
+  safeDelta: number;
+  nextBalance: number;
+  reason?: string;
+}
+
+/**
+ * Validates every coin or diamond transaction (positive gain or negative spend):
+ * - Rejects NaN, Infinity, non-numeric, or absurd single-tick spikes
+ * - Never allows balances to drop below 0 or exceed economy bounds
+ */
+export function validateEconomyDelta(
+  kind: 'coins' | 'diamonds',
+  currentBalance: number,
+  rawDelta: number,
+  opts?: { allowLargeSpend?: boolean }
+): EconomyDeltaResult {
+  const maxBalance = kind === 'coins' ? MAX_COIN_BALANCE : MAX_DIAMOND_BALANCE;
+  const maxGain = kind === 'coins' ? MAX_SINGLE_COIN_GAIN : MAX_SINGLE_DIAMOND_GAIN;
+
+  if (!Number.isFinite(currentBalance) || !Number.isFinite(rawDelta)) {
+    const safeCur = Number.isFinite(currentBalance)
+      ? Math.max(0, Math.min(maxBalance, Math.floor(currentBalance)))
+      : 0;
+    return { ok: false, safeDelta: 0, nextBalance: safeCur, reason: 'invalid_number' };
+  }
+
+  const safeCur = Math.max(0, Math.min(maxBalance, Math.floor(currentBalance)));
+  const intDelta = Math.trunc(rawDelta);
+
+  if (intDelta === 0) {
+    return { ok: true, safeDelta: 0, nextBalance: safeCur };
+  }
+
+  if (intDelta > 0) {
+    if (intDelta > maxGain) {
+      return { ok: false, safeDelta: 0, nextBalance: safeCur, reason: 'gain_exceeds_cap' };
+    }
+    const nextBalance = Math.min(maxBalance, safeCur + intDelta);
+    return { ok: true, safeDelta: nextBalance - safeCur, nextBalance };
+  }
+
+  // Negative spend
+  const spend = Math.abs(intDelta);
+  if (!opts?.allowLargeSpend && spend > safeCur) {
+    return { ok: false, safeDelta: 0, nextBalance: safeCur, reason: 'insufficient_balance' };
+  }
+  const nextBalance = Math.max(0, safeCur - spend);
+  return { ok: true, safeDelta: nextBalance - safeCur, nextBalance };
+}
+
+/** Validates coin/diamond integrity right before pushing progress to Firebase Firestore. */
+export function validateEconomyForSync(payload: {
+  totalCoins?: number;
+  diamonds?: number;
+  totalStars?: number;
+  bestLevel: number;
+}): {
+  ok: boolean;
+  sanitizedCoins: number;
+  sanitizedDiamonds: number;
+  sanitizedStars: number;
+  reason?: string;
+} {
+  const rawCoins = payload.totalCoins ?? 0;
+  const rawDiamonds = payload.diamonds ?? 0;
+  const rawStars = payload.totalStars ?? 0;
+
+  if (
+    !Number.isFinite(rawCoins) ||
+    !Number.isFinite(rawDiamonds) ||
+    !Number.isFinite(rawStars) ||
+    rawCoins < 0 ||
+    rawDiamonds < 0 ||
+    rawStars < 0
+  ) {
+    return {
+      ok: false,
+      sanitizedCoins: 0,
+      sanitizedDiamonds: 0,
+      sanitizedStars: 0,
+      reason: 'negative_or_nonfinite',
+    };
+  }
+
+  const sanitizedCoins = Math.max(0, Math.min(MAX_COIN_BALANCE, Math.floor(rawCoins)));
+  const sanitizedDiamonds = Math.max(0, Math.min(MAX_DIAMOND_BALANCE, Math.floor(rawDiamonds)));
+  const sanitizedStars = Math.max(0, Math.min(600, Math.floor(rawStars)));
+
+  if (rawCoins > MAX_COIN_BALANCE || rawDiamonds > MAX_DIAMOND_BALANCE || rawStars > 600) {
+    return {
+      ok: false,
+      sanitizedCoins,
+      sanitizedDiamonds,
+      sanitizedStars,
+      reason: 'balance_overflow',
+    };
+  }
+
+  return { ok: true, sanitizedCoins, sanitizedDiamonds, sanitizedStars };
+}
+
 /** Detects standalone desktop browsers only (never mobile UAs, narrow screens, or embedded Preview iframes). */
 export function isDesktopEnvironment(): boolean {
   if (typeof window === 'undefined') return false;

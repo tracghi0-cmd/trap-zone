@@ -6,7 +6,14 @@ import {
 } from './levelVariety';
 import {
   ALL_CHARACTER_IDS,
+  CYCLE_DURATION_MS,
+  DAILY_ACTIVE_QUEST_COUNT,
+  DAILY_QUEST_POOL,
   getTodayDateKey,
+  MILESTONE_STAGES,
+  pickCycleQuestIds,
+  STARTING_DIAMONDS,
+  type DailyQuestId,
   type KillEffectId,
   type PowerUpId,
   type TrailEffectId,
@@ -68,6 +75,7 @@ export interface PersistedSave {
   sig?: string;
   /** Persistent economy, cosmetics, power-ups, stars & daily quests */
   coins: number;
+  diamonds: number;
   ownedSkins: CharacterId[];
   ownedKillEffects: KillEffectId[];
   ownedTrails: TrailEffectId[];
@@ -75,15 +83,38 @@ export interface PersistedSave {
   equippedTrail: TrailEffectId;
   powerups: Record<PowerUpId, number>;
   stageStars: Record<number, number>;
-  dailyLogin: { streak: number; lastClaimDate: string };
+  dailyLogin: { streak: number; lastClaimDate: string; lastClaimCycleIndex?: number };
   dailyQuests: {
     date: string;
     coinsCollected: number;
     stagesCleared: number;
+    noSkipStagesCleared: number;
     deathsTaken: number;
+    shieldsUsed: number;
+    magnetsUsed: number;
+    tripleJumpsUsed: number;
+    gachaSpinsToday: number;
+    combo3Reached: number;
+    maxComboReached: number;
+    threeStarClears: number;
+    chestClaimed: boolean;
     claimed: string[];
   };
   gachaSpins: number;
+  /** Consecutive non-diamond spins persisted to enforce ~1/30 smart pity rate limiter */
+  gachaDiamondPity: number;
+  /** Timestamp (ms) when the current 15-hour quest & login cycle automatically resets */
+  cycleResetAtMs: number;
+  /** Monotonic 15-hour cycle counter used to shuffle quests & unlock next daily login */
+  cycleIndex: number;
+  /** Tracks which rotating 7-day login reward set is active */
+  loginCycleIndex: number;
+  /** Active 13 quest IDs rotated for this 15-hour cycle */
+  activeQuestIds: DailyQuestId[];
+  /** Per-stage indices (0..6) of collectible diamonds already claimed once */
+  collectedDiamondsByStage: Record<number, number[]>;
+  /** Fixed milestone stages [10,20,50,80,100,150] whose +10 KC bonus was already claimed */
+  milestoneDiamondsClaimed: number[];
 }
 
 const VALID_CHARS = new Set<CharacterId>(ALL_CHARACTER_IDS);
@@ -243,6 +274,7 @@ export function createDefaultSave(count = TOTAL_LEVELS): PersistedSave {
     muted: false,
     shuffleCount: 0,
     coins: 120,
+    diamonds: STARTING_DIAMONDS,
     ownedSkins: [],
     ownedKillEffects: ['default'],
     ownedTrails: ['default'],
@@ -250,15 +282,31 @@ export function createDefaultSave(count = TOTAL_LEVELS): PersistedSave {
     equippedTrail: 'default',
     powerups: { shield: 1, magnet: 1, triple_jump: 0 },
     stageStars: {},
-    dailyLogin: { streak: 0, lastClaimDate: '' },
+    dailyLogin: { streak: 0, lastClaimDate: '', lastClaimCycleIndex: -1 },
     dailyQuests: {
       date: getTodayDateKey(),
       coinsCollected: 0,
       stagesCleared: 0,
+      noSkipStagesCleared: 0,
       deathsTaken: 0,
+      shieldsUsed: 0,
+      magnetsUsed: 0,
+      tripleJumpsUsed: 0,
+      gachaSpinsToday: 0,
+      combo3Reached: 0,
+      maxComboReached: 0,
+      threeStarClears: 0,
+      chestClaimed: false,
       claimed: [],
     },
     gachaSpins: 0,
+    gachaDiamondPity: 0,
+    cycleResetAtMs: Date.now() + CYCLE_DURATION_MS,
+    cycleIndex: 0,
+    loginCycleIndex: 0,
+    activeQuestIds: pickCycleQuestIds(0),
+    collectedDiamondsByStage: {},
+    milestoneDiamondsClaimed: [],
   };
 }
 
@@ -356,18 +404,57 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
     }
   }
   const rawLogin = (p.dailyLogin && typeof p.dailyLogin === 'object' ? p.dailyLogin : {}) as Record<string, unknown>;
+  const cycleIndex = clampInt(p.cycleIndex, 0, 999999, 0);
+  const loginCycleIndex = clampInt(p.loginCycleIndex, 0, 999999, 0);
+  const rawLastClaimDate = typeof rawLogin.lastClaimDate === 'string' ? rawLogin.lastClaimDate : '';
+  const rawLastClaimCycle =
+    typeof rawLogin.lastClaimCycleIndex === 'number' && Number.isFinite(rawLogin.lastClaimCycleIndex)
+      ? Math.max(-1, Math.min(999999, Math.floor(rawLogin.lastClaimCycleIndex)))
+      : rawLastClaimDate === today
+        ? cycleIndex
+        : -1;
   const dailyLogin = {
     streak: clampInt(rawLogin.streak, 0, 7, 0),
-    lastClaimDate: typeof rawLogin.lastClaimDate === 'string' ? rawLogin.lastClaimDate : '',
+    lastClaimDate: rawLastClaimDate,
+    lastClaimCycleIndex: rawLastClaimCycle,
   };
+
+  const nowMs = Date.now();
+  const rawReset =
+    typeof p.cycleResetAtMs === 'number' && Number.isFinite(p.cycleResetAtMs)
+      ? Math.floor(p.cycleResetAtMs)
+      : nowMs + CYCLE_DURATION_MS;
+  // Cap insane future clocks to at most 15h from now
+  const cycleResetAtMs = Math.min(nowMs + CYCLE_DURATION_MS, Math.max(0, rawReset));
+
+  const validQuestIdSet = new Set<string>(DAILY_QUEST_POOL.map((q) => q.id));
+  const rawActiveIds = Array.isArray(p.activeQuestIds) ? p.activeQuestIds : [];
+  const filteredActive = Array.from(
+    new Set(rawActiveIds.filter((x): x is DailyQuestId => typeof x === 'string' && validQuestIdSet.has(x)))
+  );
+  const activeQuestIds: DailyQuestId[] =
+    filteredActive.length === DAILY_ACTIVE_QUEST_COUNT
+      ? filteredActive
+      : pickCycleQuestIds(cycleIndex);
+
   const rawQ = (p.dailyQuests && typeof p.dailyQuests === 'object' ? p.dailyQuests : {}) as Record<string, unknown>;
-  const sameDay = rawQ.date === today;
-  const dailyQuests = sameDay
+  const hasNewCycle = typeof p.cycleResetAtMs === 'number';
+  const keepQuests = hasNewCycle || rawQ.date === today;
+  const dailyQuests = keepQuests
     ? {
-        date: today,
+        date: typeof rawQ.date === 'string' ? rawQ.date : today,
         coinsCollected: clampInt(rawQ.coinsCollected, 0, 999999, 0),
         stagesCleared: clampInt(rawQ.stagesCleared, 0, 9999, 0),
+        noSkipStagesCleared: clampInt(rawQ.noSkipStagesCleared, 0, 9999, 0),
         deathsTaken: clampInt(rawQ.deathsTaken, 0, 999999, 0),
+        shieldsUsed: clampInt(rawQ.shieldsUsed, 0, 9999, 0),
+        magnetsUsed: clampInt(rawQ.magnetsUsed, 0, 9999, 0),
+        tripleJumpsUsed: clampInt(rawQ.tripleJumpsUsed, 0, 9999, 0),
+        gachaSpinsToday: clampInt(rawQ.gachaSpinsToday, 0, 99999, 0),
+        combo3Reached: clampInt(rawQ.combo3Reached, 0, 9999, 0),
+        maxComboReached: clampInt(rawQ.maxComboReached, 0, 9999, 0),
+        threeStarClears: clampInt(rawQ.threeStarClears, 0, 9999, 0),
+        chestClaimed: Boolean(rawQ.chestClaimed),
         claimed: Array.isArray(rawQ.claimed)
           ? rawQ.claimed.filter((x): x is string => typeof x === 'string')
           : [],
@@ -376,9 +463,42 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
         date: today,
         coinsCollected: 0,
         stagesCleared: 0,
+        noSkipStagesCleared: 0,
         deathsTaken: 0,
+        shieldsUsed: 0,
+        magnetsUsed: 0,
+        tripleJumpsUsed: 0,
+        gachaSpinsToday: 0,
+        combo3Reached: 0,
+        maxComboReached: 0,
+        threeStarClears: 0,
+        chestClaimed: false,
         claimed: [],
       };
+
+  // Validate per-stage collected diamond indices (strictly stage 1..count, index 0..11)
+  const rawCollected =
+    p.collectedDiamondsByStage && typeof p.collectedDiamondsByStage === 'object'
+      ? (p.collectedDiamondsByStage as Record<string, unknown>)
+      : {};
+  const collectedDiamondsByStage: Record<number, number[]> = {};
+  for (const [k, arr] of Object.entries(rawCollected)) {
+    const stageNum = Number(k);
+    if (!Number.isInteger(stageNum) || stageNum < 1 || stageNum > count || !Array.isArray(arr)) continue;
+    const cleanIdx = Array.from(
+      new Set(arr.filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 11))
+    ).sort((a, b) => a - b);
+    if (cleanIdx.length > 0) collectedDiamondsByStage[stageNum] = cleanIdx;
+  }
+
+  // Validate claimed milestone stages (strictly inside MILESTONE_STAGES)
+  const milestoneSet = new Set<number>(MILESTONE_STAGES);
+  const rawMilestones = Array.isArray(p.milestoneDiamondsClaimed) ? p.milestoneDiamondsClaimed : [];
+  const milestoneDiamondsClaimed = Array.from(
+    new Set(
+      rawMilestones.filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && milestoneSet.has(v))
+    )
+  ).sort((a, b) => a - b);
 
   return {
     playerName,
@@ -393,6 +513,7 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
     muted: Boolean(p.muted),
     shuffleCount: rawShuffleCount,
     coins: clampInt(p.coins, 0, 9999999, 120),
+    diamonds: clampInt(p.diamonds, 0, 999999, STARTING_DIAMONDS),
     ownedSkins,
     ownedKillEffects,
     ownedTrails,
@@ -403,6 +524,13 @@ export function migrateSave(raw: unknown, count = TOTAL_LEVELS): PersistedSave {
     dailyLogin,
     dailyQuests,
     gachaSpins: clampInt(p.gachaSpins, 0, 999999, 0),
+    gachaDiamondPity: clampInt(p.gachaDiamondPity, 0, 999, 0),
+    cycleResetAtMs,
+    cycleIndex,
+    loginCycleIndex,
+    activeQuestIds,
+    collectedDiamondsByStage,
+    milestoneDiamondsClaimed,
     ...(typeof p.sig === 'string' ? { sig: p.sig } : {}),
   };
 }
@@ -425,6 +553,7 @@ export function applyResetAndShuffle(
     currentLevel: 1,
     totalDeaths: 0,
     clearedLevels: [],
+    collectedDiamondsByStage: {},
     shuffleCount: (prev.shuffleCount ?? 0) + 1,
   };
 }

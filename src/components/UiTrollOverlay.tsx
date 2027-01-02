@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { VolumeX, WifiOff, X } from 'lucide-react';
 import type { UiTrollSnapshot } from '../game/types';
 
@@ -13,13 +14,17 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'fake_ad':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-1/2 z-20 w-[min(90vw,420px)] -translate-x-1/2 -translate-y-1/2">
-          <div className="relative rounded-3xl border-[4px] border-[#162231] bg-[#FFE169] p-5 text-center shadow-[0_8px_0_#162231]">
+          <div
+            className="rgb-led-card relative rounded-3xl p-5 text-center"
+            style={{ '--card-bg': '#FFE169' } as CSSProperties}
+          >
             {/* Big decoy X button */}
             <button
               type="button"
               onClick={() => onAction('ad_fake_close')}
               aria-label="Đóng quảng cáo"
-              className="toy-btn absolute -right-3 -top-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#FF4D5A] text-white"
+              className="rgb-led-btn absolute -right-3 -top-3 flex h-11 w-11 items-center justify-center rounded-full text-white"
+              style={{ '--btn-bg': '#FF4D5A' } as CSSProperties}
             >
               <X className="h-6 w-6 stroke-[3]" />
             </button>
@@ -47,7 +52,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'fake_win':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-24 z-20 w-[min(88vw,380px)] -translate-x-1/2">
-          <div className="toy-panel flex flex-col items-center gap-2 rounded-3xl p-5 text-center">
+          <div className="rgb-led-card flex flex-col items-center gap-2 rounded-3xl p-5 text-center">
             <div className="font-display text-2xl font-extrabold text-[#15803d]">
               {troll.title ?? 'QUA MÀN!'}
             </div>
@@ -55,7 +60,8 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
             <button
               type="button"
               onClick={() => onAction('fake_win_click')}
-              className="toy-btn mt-1 rounded-2xl bg-[#4ADE80] px-6 py-2.5 font-display text-xl font-extrabold text-[#162231]"
+              className="rgb-led-btn mt-1 rounded-2xl px-6 py-2.5 font-display text-xl font-extrabold text-[#162231]"
+              style={{ '--btn-bg': '#4ADE80' } as CSSProperties}
             >
               MÀN TIẾP THEO →
             </button>
@@ -85,7 +91,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'slider_bridge':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-20 z-20 w-[min(86vw,340px)] -translate-x-1/2">
-          <div className="toy-panel rounded-2xl px-4 py-3 text-center">
+          <div className="rgb-led-card rounded-2xl px-4 py-3 text-center">
             <div className="text-xs font-extrabold uppercase text-[#162231]">
               ÂM LƯỢNG: {troll.sliderVal ?? 0}%
             </div>
@@ -105,7 +111,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'captcha':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-24 z-20 w-[min(90vw,360px)] -translate-x-1/2">
-          <div className="toy-panel rounded-3xl p-4 text-center">
+          <div className="rgb-led-card rounded-3xl p-4 text-center">
             <div className="text-xs font-extrabold uppercase text-[#FF4D5A]">
               XÁC MINH KHÔNG PHẢI GÀ
             </div>
@@ -116,21 +122,24 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
               <button
                 type="button"
                 onClick={() => onAction('captcha_pick', 'chicken')}
-                className="toy-btn rounded-xl bg-[#fffdf7] py-3 text-2xl font-extrabold text-[#162231]"
+                className="rgb-led-btn rounded-xl py-3 text-2xl font-extrabold text-[#162231]"
+                style={{ '--btn-bg': '#fffdf7' } as CSSProperties}
               >
                 GÀ
               </button>
               <button
                 type="button"
                 onClick={() => onAction('captcha_pick', 'duck')}
-                className="toy-btn rounded-xl bg-[#FFE169] py-3 text-2xl font-extrabold text-[#162231]"
+                className="rgb-led-btn rounded-xl py-3 text-2xl font-extrabold text-[#162231]"
+                style={{ '--btn-bg': '#FFE169' } as CSSProperties}
               >
                 VỊT
               </button>
               <button
                 type="button"
                 onClick={() => onAction('captcha_pick', 'fish')}
-                className="toy-btn rounded-xl bg-[#fffdf7] py-3 text-2xl font-extrabold text-[#162231]"
+                className="rgb-led-btn rounded-xl py-3 text-2xl font-extrabold text-[#162231]"
+                style={{ '--btn-bg': '#fffdf7' } as CSSProperties}
               >
                 CÁ
               </button>
@@ -142,7 +151,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'mom_call':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-20 z-20 w-[min(92vw,400px)] -translate-x-1/2">
-          <div className="toy-panel rounded-3xl p-4 text-center">
+          <div className="rgb-led-card rounded-3xl p-4 text-center">
             <div className="text-xs font-extrabold uppercase text-[#FF4D5A]">
               TIN NHẮN TỪ MẸ
             </div>
@@ -153,14 +162,16 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
               <button
                 type="button"
                 onClick={() => onAction('mom_obey')}
-                className="toy-btn flex-1 rounded-xl bg-[#FF4D5A] py-2 text-sm font-extrabold text-white"
+                className="rgb-led-btn flex-1 rounded-xl py-2 text-sm font-extrabold text-white"
+                style={{ '--btn-bg': '#FF4D5A' } as CSSProperties}
               >
                 Dạ con tắt liền
               </button>
               <button
                 type="button"
                 onClick={() => onAction('mom_5min')}
-                className="toy-btn flex-1 rounded-xl bg-[#4ADE80] py-2 text-sm font-extrabold text-[#162231]"
+                className="rgb-led-btn flex-1 rounded-xl py-2 text-sm font-extrabold text-[#162231]"
+                style={{ '--btn-bg': '#4ADE80' } as CSSProperties}
               >
                 5 phút nữa mẹ ơi
               </button>
@@ -172,7 +183,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'fake_update':
       return (
         <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 w-[min(90vw,420px)] -translate-x-1/2 -translate-y-1/2">
-          <div className="toy-panel rounded-3xl p-5 text-center">
+          <div className="rgb-led-card rounded-3xl p-5 text-center">
             <div className="font-display text-2xl font-extrabold text-[#162231]">
               Đang cập nhật game... {troll.progress ?? 0}%
             </div>
@@ -195,7 +206,8 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
           <button
             type="button"
             onClick={() => onAction('fake_mute_click')}
-            className="toy-btn flex items-center gap-2 rounded-2xl bg-[#FF4D5A] px-5 py-3 font-display text-xl font-extrabold text-white"
+            className="rgb-led-btn flex items-center gap-2 rounded-2xl px-5 py-3 font-display text-xl font-extrabold text-white"
+            style={{ '--btn-bg': '#FF4D5A' } as CSSProperties}
           >
             <VolumeX className="h-5 w-5" />
             <span>ỒN QUÁ! BẤM ĐỂ TẮT TIẾNG</span>
@@ -209,7 +221,8 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
           <button
             type="button"
             onClick={() => onAction('fake_restart_click')}
-            className="toy-btn rounded-2xl bg-[#FFE169] px-7 py-4 font-display text-2xl font-extrabold text-[#162231]"
+            className="rgb-led-btn rounded-2xl px-7 py-4 font-display text-2xl font-extrabold text-[#162231]"
+            style={{ '--btn-bg': '#FFE169' } as CSSProperties}
           >
             CHƠI LẠI NGAY
           </button>
@@ -219,7 +232,10 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'fake_wifi':
       return (
         <div className="pointer-events-none fixed left-1/2 top-20 z-20 -translate-x-1/2">
-          <div className="flex items-center gap-2 rounded-2xl border-[3px] border-[#162231] bg-[#FF4D5A] px-4 py-2 font-display text-xl font-extrabold text-white shadow-[0_4px_0_#162231]">
+          <div
+            className="rgb-led-card flex items-center gap-2 rounded-2xl px-4 py-2 font-display text-xl font-extrabold text-white"
+            style={{ '--card-bg': '#FF4D5A' } as CSSProperties}
+          >
             <WifiOff className="h-5 w-5" />
             <span>MẤT KẾT NỐI WI-FI</span>
           </div>
@@ -229,7 +245,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'password_gate':
       return (
         <div className="pointer-events-auto fixed left-1/2 top-20 z-20 w-[min(90vw,310px)] -translate-x-1/2">
-          <div className="toy-panel rounded-3xl p-4 text-center">
+          <div className="rgb-led-card rounded-3xl p-4 text-center">
             <div className="text-xs font-extrabold uppercase text-[#162231]">
               CỬA ĐÍCH ĐÃ KHÓA (1234?)
             </div>
@@ -242,7 +258,8 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
                   key={d}
                   type="button"
                   onClick={() => onAction('password_digit', d)}
-                  className="toy-btn rounded-xl bg-[#fffdf7] py-2 font-display text-lg font-extrabold text-[#162231]"
+                  className="rgb-led-btn rounded-xl py-2 font-display text-lg font-extrabold text-[#162231]"
+                  style={{ '--btn-bg': '#fffdf7' } as CSSProperties}
                 >
                   {d}
                 </button>
@@ -278,8 +295,8 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
       return (
         <div className="pointer-events-none fixed left-1/2 top-[104px] z-20 -translate-x-1/2 sm:top-[76px] md:top-[84px]">
           <div
-            className="flex items-center gap-2 whitespace-nowrap rounded-2xl border-[3px] border-[#162231] px-4 py-1.5 font-display text-base font-extrabold shadow-[0_4px_0_#162231] sm:px-5 sm:py-2 sm:text-xl"
-            style={{ backgroundColor: bg, color: textColor }}
+            className="rgb-led-card flex items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-1.5 font-display text-base font-extrabold sm:px-5 sm:py-2 sm:text-xl"
+            style={{ '--card-bg': bg, color: textColor } as CSSProperties}
           >
             <span
               aria-hidden="true"
@@ -300,7 +317,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'slot_banner':
       return (
         <div className="pointer-events-none fixed left-1/2 top-20 z-20 -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-2xl border-[3px] border-[#162231] bg-[#fffdf7] px-5 py-2 font-display text-3xl font-extrabold text-[#162231] shadow-[0_4px_0_#162231]">
+          <div className="rgb-led-card flex items-center gap-3 rounded-2xl px-5 py-2 font-display text-3xl font-extrabold text-[#162231]">
             {(troll.reels ?? ['?', '?', '?']).map((r, i) => (
               <span key={i}>{r}</span>
             ))}
@@ -312,7 +329,7 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
       return (
         <>
           <div className="pointer-events-none fixed left-1/2 top-16 z-20 w-[min(86vw,360px)] -translate-x-1/2">
-            <div className="toy-panel rounded-2xl p-2.5 text-center">
+            <div className="rgb-led-card rounded-2xl p-2.5 text-center">
               <div className="text-xs font-extrabold uppercase text-[#FF4D5A]">
                 ÔNG DEV TROLL · HP {troll.bossHp ?? 0}/{troll.bossMaxHp ?? 3}
               </div>
@@ -333,8 +350,9 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
                 left: `${troll.fixBtnX ?? 76}%`,
                 top: `${troll.fixBtnY ?? 36}%`,
                 transform: 'translate(-50%, -50%)',
-              }}
-              className="toy-btn pointer-events-auto fixed z-20 rounded-2xl bg-[#4ADE80] px-5 py-2.5 font-display text-xl font-extrabold text-[#162231] transition-[left,top] duration-150"
+                '--btn-bg': '#4ADE80',
+              } as CSSProperties}
+              className="rgb-led-btn pointer-events-auto fixed z-20 rounded-2xl px-5 py-2.5 font-display text-xl font-extrabold text-[#162231] transition-[left,top] duration-150"
             >
               FIX BUG!
             </button>
@@ -345,7 +363,10 @@ export function UiTrollOverlay({ troll, onAction }: Props) {
     case 'reverse_hud':
       return (
         <div className="pointer-events-none fixed left-1/2 top-20 z-20 -translate-x-1/2">
-          <div className="rounded-2xl border-[3px] border-[#162231] bg-[#A855F7] px-4 py-1.5 font-display text-xl font-extrabold text-white shadow-[0_4px_0_#162231]">
+          <div
+            className="rgb-led-card rounded-2xl px-4 py-1.5 font-display text-xl font-extrabold text-white"
+            style={{ '--card-bg': '#A855F7' } as CSSProperties}
+          >
             ← ┴∀OH
           </div>
         </div>

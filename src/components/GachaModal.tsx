@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Coins, Sparkles, X } from 'lucide-react';
+import { Coins, Gem, Sparkles, X } from 'lucide-react';
 import {
   GACHA_SLICES,
   GACHA_SPIN_COST,
@@ -32,6 +32,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
   if (!open) return null;
 
   const coins = hud.coins ?? 0;
+  const diamonds = hud.diamonds ?? 0;
 
   const handleSpin = (count: 1 | 10) => {
     if (spinning) return;
@@ -83,7 +84,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
           disabled={spinning}
           onClick={onClose}
           aria-label="Đóng vòng quay"
-          className="absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/25 bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
+          className="rgb-led-btn absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-xl text-white disabled:opacity-40 [--btn-bg:#2E1065]"
         >
           <X className="h-4 w-4" />
         </button>
@@ -96,10 +97,19 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
           <h2 className="mt-1 font-display text-2xl font-extrabold text-[#FFE169] sm:text-3xl">
             🎰 VÒNG QUAY NHÂN PHẨM
           </h2>
-          <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border-2 border-[#FACC15] bg-[#2E1065] px-3 py-0.5 font-display text-sm font-extrabold tabular-nums text-[#FEF08A]">
-            <Coins className="h-4 w-4 text-[#FACC15]" />
-            <span>{coins.toLocaleString('vi-VN')} Xu</span>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#FACC15] bg-[#2E1065] px-3 py-0.5 font-display text-sm font-extrabold tabular-nums text-[#FEF08A]">
+              <Coins className="h-4 w-4 text-[#FACC15]" />
+              <span>{coins.toLocaleString('vi-VN')} Xu</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#38BDF8] bg-[#082F49] px-3 py-0.5 font-display text-sm font-extrabold tabular-nums text-[#67E8F9]">
+              <Gem className="h-4 w-4 text-[#38BDF8]" />
+              <span>{diamonds.toLocaleString('vi-VN')}</span>
+            </div>
           </div>
+          <p className="mt-1 text-[10px] font-bold text-[#CBD5E1]/90">
+            Tỷ lệ Kim Cương hiếm cân bằng ~3.3% (trung bình ~30 lượt/lần) · Bộ đếm bảo hiểm: {hud.gachaDiamondPity ?? 0}
+          </p>
         </div>
 
         {/* Spinning 8-Slice Wheel */}
@@ -119,7 +129,8 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
             }}
           >
             {GACHA_SLICES.map((sl, idx) => {
-              const angle = idx * (360 / GACHA_SLICES.length) + 22.5;
+              const sliceDeg = 360 / GACHA_SLICES.length;
+              const angle = idx * sliceDeg + sliceDeg / 2;
               return (
                 <div
                   key={sl.id}
@@ -146,7 +157,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
         </div>
 
         {errorMsg && (
-          <div className="rounded-xl border border-[#F87171] bg-[#7F1D1D]/70 px-3 py-1.5 text-xs font-extrabold text-[#FECACA]">
+          <div className="rgb-led-card rounded-xl px-3 py-1.5 text-xs font-extrabold text-[#FECACA] [--card-bg:#7F1D1D]">
             {errorMsg}
           </div>
         )}
@@ -157,7 +168,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
             type="button"
             disabled={spinning}
             onClick={() => handleSpin(1)}
-            className="rgb-led-btn flex flex-1 flex-col items-center justify-center rounded-2xl py-2.5 font-display text-[#162231] disabled:opacity-50 [--btn-bg:#FFE169]"
+            className="rgb-led-btn flex flex-1 flex-col items-center justify-center rounded-2xl py-2.5 font-display text-[#162231] transition-transform active:translate-y-[2px] disabled:opacity-50 [--btn-bg:#FFE169]"
           >
             <span className="text-lg font-extrabold leading-none">QUAY x1</span>
             <span className="text-[11px] font-bold">{GACHA_SPIN_COST} Xu</span>
@@ -167,7 +178,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
             type="button"
             disabled={spinning}
             onClick={() => handleSpin(10)}
-            className="rgb-led-btn flex flex-1 flex-col items-center justify-center rounded-2xl py-2.5 font-display text-white disabled:opacity-50 [--btn-bg:#EC4899]"
+            className="rgb-led-btn flex flex-1 flex-col items-center justify-center rounded-2xl py-2.5 font-display text-white transition-transform active:translate-y-[2px] disabled:opacity-50 [--btn-bg:#EC4899]"
           >
             <span className="text-lg font-extrabold leading-none">QUAY x10 (GIẢM 10%)</span>
             <span className="text-[11px] font-bold">{GACHA_TEN_COST} Xu</span>
@@ -176,7 +187,7 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
 
         {/* Reward Results Reveal */}
         {results && results.length > 0 && (
-          <div className="w-full rounded-2xl border-2 border-[#FDE047] bg-white/10 p-3">
+          <div className="rgb-led-card w-full rounded-2xl p-3 [--card-bg:#241142]">
             <div className="mb-2 text-xs font-extrabold uppercase tracking-wide text-[#FEF08A]">
               🎉 Kết quả nhân phẩm của bạn
             </div>
@@ -184,13 +195,19 @@ export function GachaModal({ open, hud, onSpin, onClose }: Props) {
               {results.map((r, i) => (
                 <div
                   key={`${r.id}-${i}`}
-                  className={`flex items-center gap-1 rounded-xl border-2 px-2.5 py-1 text-xs font-extrabold ${
-                    r.rarity === 'mythic'
-                      ? 'border-[#FEF08A] bg-gradient-to-r from-[#EC4899] to-[#F59E0B] text-white'
-                      : r.rarity === 'epic'
-                        ? 'border-[#C084FC] bg-[#581C87] text-white'
-                        : 'border-white/30 bg-white/15 text-white'
-                  }`}
+                  style={{
+                    ['--btn-bg' as string]:
+                      r.kind === 'diamonds'
+                        ? '#0369A1'
+                        : r.convertedFromDuplicate
+                          ? '#0C4A6E'
+                          : r.rarity === 'mythic'
+                            ? '#BE185D'
+                            : r.rarity === 'epic'
+                              ? '#581C87'
+                              : '#312E81',
+                  }}
+                  className="rgb-led-btn flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-white"
                 >
                   <span>{r.emoji}</span>
                   <span>{r.label}</span>

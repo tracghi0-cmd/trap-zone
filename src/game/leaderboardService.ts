@@ -10,7 +10,8 @@ import {
   withTimeout,
   type SimpleAuthUser,
 } from '../firebase';
-import { firebasePushLimiter } from './antiCheat';
+import { firebasePushLimiter, validateEconomyForSync } from './antiCheat';
+import { PET_3D_IDS } from './pet3dCatalog';
 import { sanitizeNickname, validateNickname } from './progression';
 import type { PlayerTitleId } from './shopCatalog';
 import type { CharacterId } from './types';
@@ -59,6 +60,7 @@ const VALID_CHARS: CharacterId[] = [
   'potato',
   'uncle',
   'poop',
+  'emerald_poop',
   'chicken',
   'white_chicken',
   'supercar_chicken',
@@ -72,6 +74,7 @@ const VALID_CHARS: CharacterId[] = [
   'mythic_gold_chicken',
   'mythic_space_car',
   'festival_dragon',
+  ...PET_3D_IDS,
 ];
 
 const VALID_TITLES: PlayerTitleId[] = ['rookie', 'trap_king', 'speedster', 'rich', 'god'];
@@ -614,9 +617,14 @@ export class LeaderboardService {
       titleId: cleanTitle,
     });
 
-    // Chặn gửi tên/điểm gian lận hoặc spam làm quá tải Firestore
-    if (!validateNickname(cleanName).ok || cleanLevel < 0 || cleanLevel > 200) {
-      return { ok: false, status: 'error', error: 'Dữ liệu điểm không hợp lệ.' };
+    // Chặn gửi tên/điểm/kinh tế gian lận hoặc spam làm quá tải Firestore
+    const econCheck = validateEconomyForSync({
+      bestLevel: cleanLevel,
+      totalCoins: payload.totalCoins ?? 0,
+      totalStars: payload.totalStars ?? 0,
+    });
+    if (!validateNickname(cleanName).ok || cleanLevel < 0 || cleanLevel > 200 || !econCheck.ok) {
+      return { ok: false, status: 'error', error: 'Dữ liệu điểm hoặc số dư không hợp lệ.' };
     }
     if (!firebasePushLimiter.canPushNow()) {
       return { ok: true, status: 'online', docId: deviceDocId };
